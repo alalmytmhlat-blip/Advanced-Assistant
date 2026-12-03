@@ -111,6 +111,14 @@ class ArabicTextNormalizer {
       .trim()
       .toLowerCase();
 
+  static String restoreReversedArabicWords(String input) {
+    final normalized = unorm.nfkc(input);
+    return normalized.replaceAllMapped(
+      RegExp(r'[\\u0600-\\u06FF]+'),
+      (match) => String.fromCharCodes(match.group(0)!.runes.toList().reversed),
+    );
+  }
+
   static String compactName(String input) => normalize(input)
       .replaceAll(RegExp(r'[^\u0600-\u06ffa-z0-9]'), '');
 
@@ -198,6 +206,12 @@ class PdfSmartImportEngine {
       }
 
       final dataLines = headerLineIndex >= 0 ? lines.skip(headerLineIndex + 1) : lines;
+      final reverseArabicWords = header.isNotEmpty &&
+          (_headerIsReversed(header, _nameHeaders) ||
+              _headerIsReversed(header, _debitHeaders) ||
+              _headerIsReversed(header, _creditHeaders) ||
+              _headerIsReversed(header, _currencyHeaders));
+
       for (final line in dataLines) {
         final cells = line.cells.map((v) => v.trim()).toList();
         if (cells.every((v) => v.isEmpty) || _isNoise(cells.join(' '))) {
@@ -219,6 +233,7 @@ class PdfSmartImportEngine {
           creditIndex,
           currencyIndex,
           addressIndex,
+          reverseArabicWords,
         );
         if (row == null) {
           ignored++;
@@ -342,6 +357,20 @@ class PdfSmartImportEngine {
     }).where((line) => line.cells.isNotEmpty).toList();
   }
 
+  bool _headerIsReversed(List<String> cells, List<String> aliases) {
+    for (final cell in cells) {
+      final value = ArabicTextNormalizer.normalize(cell);
+      if (aliases.any((alias) => value == alias || value.contains(alias))) {
+        continue;
+      }
+      final reversed = String.fromCharCodes(value.runes.toList().reversed);
+      if (aliases.any((alias) => reversed == alias || reversed.contains(alias))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   int _findHeader(List<String> cells, List<String> aliases) {
     for (var i = 0; i < cells.length; i++) {
       if (aliases.any((alias) => cells[i] == alias || cells[i].contains(alias))) return i;
@@ -361,6 +390,7 @@ class PdfSmartImportEngine {
     int creditIndex,
     int currencyIndex,
     int addressIndex,
+    bool reverseArabicWords,
   ) {
     double? amountAt(int index) {
       if (index < 0 || index >= cells.length) return null;
@@ -415,7 +445,10 @@ class PdfSmartImportEngine {
       }
     }
     if (actualNameIndex < 0) return null;
-    final name = cells[actualNameIndex].trim();
+    final rawName = cells[actualNameIndex].trim();
+    final name = reverseArabicWords
+        ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
+        : rawName;
     if (name.length < 2 || _isNoise(name)) return null;
 
     var phone = '';
@@ -424,7 +457,9 @@ class PdfSmartImportEngine {
     }
     var address = '';
     if (addressIndex >= 0 && addressIndex < cells.length && addressIndex != actualNameIndex) {
-      address = cells[addressIndex];
+      address = reverseArabicWords
+          ? ArabicTextNormalizer.restoreReversedArabicWords(cells[addressIndex])
+          : cells[addressIndex];
     }
 
     final hasHeaderMapping = nameIndex >= 0 &&
@@ -440,10 +475,14 @@ class PdfSmartImportEngine {
 
     var currency = '';
     if (currencyIndex >= 0 && currencyIndex < cells.length) {
-      currency = cells[currencyIndex];
+      currency = reverseArabicWords
+          ? ArabicTextNormalizer.restoreReversedArabicWords(cells[currencyIndex])
+          : cells[currencyIndex];
     } else {
       currency = cells.firstWhere(
-        (cell) => ArabicTextNormalizer.normalize(cell).contains('ريال'),
+        (cell) => ArabicTextNormalizer.normalize(
+          reverseArabicWords ? ArabicTextNormalizer.restoreReversedArabicWords(cell) : cell,
+        ).contains('ريال'),
         orElse: () => '',
       );
     }
