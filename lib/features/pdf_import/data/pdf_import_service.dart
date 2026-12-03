@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'pdf_smart_import_engine.dart';
+import 'pdf_duplicate_detector.dart';
 import 'universal_file_extractor.dart';
 import '../../../core/auth/authorization_service.dart';
 import '../../customers/data/customer_balance_repository.dart';
@@ -19,6 +20,7 @@ class PdfImportRow {
     this.confidence = 0,
     this.pageNumber = 0,
     this.warnings = const [],
+    this.possibleDuplicate = false,
   });
 
   /// Customers: name, phone, address, signed balance, currency.
@@ -30,12 +32,14 @@ class PdfImportRow {
   final double confidence;
   final int pageNumber;
   final List<String> warnings;
+  final bool possibleDuplicate;
 
   PdfImportRow copyWith({
     bool? selected,
     List<String>? values,
     bool? isDuplicate,
     String? duplicateReason,
+    bool? possibleDuplicate,
   }) => PdfImportRow(
     values: values ?? this.values,
     isDuplicate: isDuplicate ?? this.isDuplicate,
@@ -44,6 +48,7 @@ class PdfImportRow {
     confidence: confidence,
     pageNumber: pageNumber,
     warnings: warnings,
+    possibleDuplicate: possibleDuplicate ?? this.possibleDuplicate,
   );
 }
 
@@ -103,24 +108,21 @@ class PdfImportService {
         authorization.database,
         authorization,
       ).search('', includeArchived: true);
-      final existingNames = existing
-          .map((customer) => ArabicTextNormalizer.compactName(customer.name))
-          .where((name) => name.isNotEmpty)
-          .toSet();
-      final existingPhones = existing
-          .map((customer) => ArabicTextNormalizer.digits(customer.phone ?? '').replaceAll(RegExp(r'\D'), ''))
-          .where((phone) => phone.isNotEmpty)
-          .toSet();
-      final seenNames = <String>{};
-      final seenPhones = <String>{};
-      final rows = result.records.map((record) {
-        final nameKey = ArabicTextNormalizer.compactName(record.name);
-        final phoneKey = ArabicTextNormalizer.digits(record.phone).replaceAll(RegExp(r'\D'), '');
-        final sameName = nameKey.isNotEmpty &&
-            (existingNames.contains(nameKey) || !seenNames.add(nameKey));
-        final samePhone = phoneKey.isNotEmpty &&
-            (existingPhones.contains(phoneKey) || !seenPhones.add(phoneKey));
-        final duplicate = sameName || samePhone;
+      final assessments = const PdfDuplicateDetector().assess(
+        incoming: result.records,
+        existing: existing.map((customer) => (
+          name: customer.name,
+          phone: customer.phone,
+        )),
+      );
+      final rows = <PdfImportRow>[];
+      for (var index = 0; index < result.records.length; index++) {
+        final record = result.records[index];
+        final assessment = assessments[index];
+        final warnings = [...record.warnings];
+        if (assessment.isPossibleDuplicate && assessment.reason != null) {
+          warnings.add(assessment.reason!);
+        }
         final values = [
           record.name,
           record.phone,
@@ -128,18 +130,19 @@ class PdfImportService {
           record.balance.toString(),
           record.currency,
         ];
-        return PdfImportRow(
+        rows.add(PdfImportRow(
           values: values,
-          isDuplicate: duplicate,
-          duplicateReason: duplicate
-              ? (samePhone ? 'رقم الهاتف موجود مسبقاً أو تكرر في الملف' : 'اسم العميل مطابق أو متكرر')
-              : null,
-          selected: !duplicate && !record.needsReview,
+          isDuplicate: assessment.isExactDuplicate,
+          duplicateReason: assessment.isExactDuplicate ? assessment.reason : null,
+          selected: !assessment.isExactDuplicate &&
+              !assessment.isPossibleDuplicate &&
+              !record.needsReview,
           confidence: record.confidence,
           pageNumber: record.pageNumber,
-          warnings: record.warnings,
-        );
-      }).toList();
+          warnings: warnings,
+          possibleDuplicate: assessment.isPossibleDuplicate,
+        ));
+      }
       return PdfImportPreview(
         kind: kind,
         rows: rows,
