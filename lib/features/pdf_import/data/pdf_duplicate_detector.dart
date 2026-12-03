@@ -61,7 +61,7 @@ class PdfDuplicateDetector {
           : 0.0;
       String? reason;
       if (exact) {
-        final matched = entries[exactIndex!];
+        final matched = entries[exactIndex];
         reason = phoneKey.isNotEmpty && phoneKey == matched.phone
             ? 'رقم الهاتف مطابق لسجل موجود'
             : 'اسم العميل مطابق بعد تطبيع الحروف والمسافات';
