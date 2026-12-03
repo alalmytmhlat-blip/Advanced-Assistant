@@ -3,6 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
@@ -19,7 +20,11 @@ jobs:
           cache: true
       - name: Generate Android platform
         run: flutter create . --platforms=android --project-name advanced_assistant
+      - name: Restore app icon
+        run: base64 --decode assets/app_icon.jpg.base64 > assets/app_icon.jpg
       - run: flutter pub get
+      - name: Generate Android launcher icons
+        run: dart run flutter_launcher_icons
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --release
