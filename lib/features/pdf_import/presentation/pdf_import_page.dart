@@ -104,7 +104,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
     final preview = _preview;
     if (preview == null) return;
     final rows = preview.rows.map((row) => row.copyWith(
-      selected: selected && !row.isDuplicate && row.confidence >= .82,
+      selected: selected && !row.isDuplicate && !row.possibleDuplicate && row.confidence >= .82,
     )).toList();
     setState(() => _preview = PdfImportPreview(
       kind: preview.kind,
