@@ -459,7 +459,7 @@ class PdfSmartImportEngine {
   bool _isNoise(String value) {
     final v = ArabicTextNormalizer.normalize(value);
     if (v.isEmpty || RegExp(r'^\d{1,4}$').hasMatch(v)) return true;
-    return ['اجمالي', 'المجموع', 'الاجمالي العام', 'رقم الصفحة', 'page', 'total', 'subtotal']
+    return ['اجمالي', 'الاجمالي', 'اجمالي العمليات', 'الاجمالي عليك', 'المجموع', 'رقم الصفحة', 'page', 'total', 'subtotal']
         .any((word) => v == word || v.startsWith('$word '));
   }
 }
