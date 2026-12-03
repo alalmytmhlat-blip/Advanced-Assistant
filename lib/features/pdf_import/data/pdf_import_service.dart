@@ -71,8 +71,7 @@ class PdfImportPreview {
   final List<int> ocrRequiredPages;
   final List<String> diagnostics;
 
-  int get selectedCount =>
-      rows.where((row) => row.selected && !row.isDuplicate).length;
+  int get selectedCount => rows.where((row) => row.selected).length;
   int get duplicateCount => rows.where((row) => row.isDuplicate).length;
   int get reviewCount => rows.where((row) => row.warnings.isNotEmpty || row.confidence < .82).length;
 }
@@ -263,12 +262,13 @@ class PdfImportService {
   }
 
   Future<PdfImportResult> commit(PdfImportPreview preview) async {
-    var imported = 0, failed = 0, duplicates = preview.duplicateCount;
+    var imported = 0, failed = 0;
+    final duplicates = preview.rows.where((row) => row.isDuplicate && !row.selected).length;
     var balancesImported = 0, balanceFailures = 0;
     if (preview.kind == PdfImportKind.customers) {
       final customers = CustomerRepository(authorization.database, authorization);
       final balances = CustomerBalanceRepository(authorization.database, authorization);
-      for (final row in preview.rows.where((r) => r.selected && !r.isDuplicate)) {
+      for (final row in preview.rows.where((r) => r.selected)) {
         try {
           final customer = await customers.create(CustomerDraft(
             name: row.values[0],
