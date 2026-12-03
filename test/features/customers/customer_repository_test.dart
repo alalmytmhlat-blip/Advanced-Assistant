@@ -51,14 +51,16 @@ void main() {
     expect(created.phone, '777');
     expect(created.region, 'صنعاء');
     expect(created.currentBalance, '0');
+    expect(created.currency, 'YER');
 
     final found = await repository.search('أحمد');
     expect(found, hasLength(1));
     final updated = await repository.update(
       created.id,
-      const CustomerDraft(name: 'أحمد علي', address: 'صنعاء'),
+      const CustomerDraft(name: 'أحمد علي', address: 'صنعاء', currency: 'USD'),
     );
     expect(updated.address, 'صنعاء');
+    expect(updated.currency, 'USD');
     expect(updated.currentBalance, '0');
     final customerAudit = await db.query('audit_events', where: 'entity_type = ? AND entity_id = ?', whereArgs: ['customer', created.id]);
     expect(customerAudit.map((e) => e['action']).toSet(), containsAll(['customer.create', 'customer.update']));
