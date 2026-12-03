@@ -73,6 +73,7 @@ class PdfImportPreview {
 
   int get selectedCount => rows.where((row) => row.selected).length;
   int get duplicateCount => rows.where((row) => row.isDuplicate).length;
+  int get possibleDuplicateCount => rows.where((row) => row.possibleDuplicate).length;
   int get reviewCount => rows.where((row) => row.warnings.isNotEmpty || row.confidence < .82).length;
 }
 
