@@ -167,6 +167,7 @@ class PdfSmartImportEngine {
       }
       processed++;
       var header = <String>[];
+      var headerLineIndex = -1;
       var nameIndex = -1;
       var phoneIndex = -1;
       var balanceIndex = -1;
@@ -175,7 +176,8 @@ class PdfSmartImportEngine {
       var currencyIndex = -1;
       var addressIndex = -1;
 
-      for (final line in lines.take(35)) {
+      for (var lineIndex = 0; lineIndex < math.min(lines.length, 35); lineIndex++) {
+        final line = lines[lineIndex];
         final cells = line.cells.map(ArabicTextNormalizer.normalize).toList();
         final n = _findHeader(cells, _nameHeaders);
         final b = _findHeader(cells, _balanceHeaders);
@@ -183,6 +185,7 @@ class PdfSmartImportEngine {
         final credit = _findHeader(cells, _creditHeaders);
         if (n >= 0 || b >= 0 || debit >= 0 || credit >= 0) {
           header = cells;
+          headerLineIndex = lineIndex;
           nameIndex = n;
           phoneIndex = _findHeader(cells, _phoneHeaders);
           balanceIndex = b;
@@ -194,7 +197,8 @@ class PdfSmartImportEngine {
         }
       }
 
-      for (final line in lines) {
+      final dataLines = headerLineIndex >= 0 ? lines.skip(headerLineIndex + 1) : lines;
+      for (final line in dataLines) {
         final cells = line.cells.map((v) => v.trim()).toList();
         if (cells.every((v) => v.isEmpty) || _isNoise(cells.join(' '))) {
           ignored++;
