@@ -221,7 +221,7 @@ class PdfSmartImportEngine {
         final previousRun = runs.isEmpty ? null : runs.last;
         final previousRight = previousRun == null
             ? null
-            : previousRun.map((item) => item.right).reduce(math.max);
+            : previousRun.map((item) => item.right).reduce((a, b) => a > b ? a : b);
         final gap = previousRight == null ? 0 : span.left - previousRight;
         if (previousRun == null || gap > gapThreshold) {
           runs.add([span]);
