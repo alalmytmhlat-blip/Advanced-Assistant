@@ -135,7 +135,40 @@ class ArabicTextNormalizer {
     return normalize(input);
   }
 
-  static String compactName(String input) => normalize(input)
+  /// Removes PDF font-mapping debris and an appended Yemeni-riyal label
+  /// without changing the actual Arabic customer name.
+  static String cleanCustomerName(String input) {
+    var value = unorm.nfkc(input)
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '')
+        .replaceAll(RegExp(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069]'), '')
+        .trim();
+
+    final separator = RegExp(r'\s*[-–—]\s*');
+    final match = separator.firstMatch(value);
+    if (match != null) {
+      final suffix = value.substring(match.end);
+      final arabicSuffix = suffix
+          .replaceAll(RegExp(r'[^\\u0600-\\u06FF]'), '');
+      final compactSuffix = arabicSuffix;
+      final looksLikeYemeniCurrency =
+          (compactSuffix.contains('ريال') ||
+              compactSuffix.startsWith('رال')) &&
+          (compactSuffix.contains('يمن') ||
+              compactSuffix.endsWith('يم') ||
+              compactSuffix.contains('يم'));
+      if (looksLikeYemeniCurrency) {
+        value = value.substring(0, match.start).trim();
+      }
+    }
+
+    value = value
+        .replaceAll(RegExp(r'[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FFa-zA-Z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return value;
+  }
+
+  static String compactName(String input) => normalize(cleanCustomerName(input))
       .replaceAll(RegExp(r'[^\u0600-\u06ffa-z0-9]'), '');
 
   static double? parseBalance(String raw) {
@@ -478,9 +511,10 @@ class PdfSmartImportEngine {
     if (currencySuffix.hasMatch(rawName)) {
       rawName = rawName.replaceFirst(currencySuffix, '').trim();
     }
-    final name = reverseArabicWords
+    final restoredName = reverseArabicWords
         ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
         : rawName;
+    final name = ArabicTextNormalizer.cleanCustomerName(restoredName);
     if (name.length < 2 || _isNoise(name)) return null;
 
     var phone = '';
