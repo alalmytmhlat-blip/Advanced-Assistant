@@ -9,6 +9,7 @@ import '../../../core/auth/authorization_policy.dart';
 import '../../../core/auth/authorization_service.dart';
 import '../data/balance_change_model.dart';
 import '../data/customer_balance_repository.dart';
+import '../data/balance_amount.dart';
 import '../data/customer_model.dart';
 
 class CustomerBalancePage extends StatefulWidget {

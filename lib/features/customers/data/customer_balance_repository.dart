@@ -7,6 +7,7 @@ import '../../../core/auth/app_permission.dart';
 import '../../../core/auth/authorization_policy.dart';
 import '../../../core/auth/authorization_service.dart';
 import 'balance_change_model.dart';
+import 'balance_amount.dart';
 
 /// Changes signed customer balances atomically and preserves a complete audit trail.
 class CustomerBalanceRepository {
@@ -37,7 +38,7 @@ class CustomerBalanceRepository {
       limit: 1,
     );
     if (rows.isEmpty) throw const BalanceCustomerNotFoundException();
-    return _ExactDecimal.parse(rows.single['current_balance']! as String);
+    return BalanceAmount.normalize(rows.single['current_balance']! as String);
   }
 
   Future<List<BalanceChangeRecord>> history(
@@ -69,7 +70,7 @@ class CustomerBalanceRepository {
     policy.requirePermission(context, AppPermission.balanceUpdate);
     policy.requireCustomerAccess(context, customerId);
 
-    final normalizedNew = _ExactDecimal.parse(newBalance);
+    final normalizedNew = BalanceAmount.normalize(newBalance);
     final cleanReason = reason.trim();
     if (cleanReason.isEmpty) {
       throw const BalanceValidationException('سبب تعديل الرصيد مطلوب');
@@ -92,7 +93,7 @@ class CustomerBalanceRepository {
       );
       if (rows.isEmpty) throw const BalanceCustomerNotFoundException();
 
-      final previous = _ExactDecimal.parse(
+      final previous = BalanceAmount.normalize(
         rows.single['current_balance']! as String,
       );
       if (previous == normalizedNew) {
@@ -151,44 +152,3 @@ class BalanceCustomerNotFoundException implements Exception {
   String toString() => 'Customer not found';
 }
 
-/// Decimal parser/normalizer based only on BigInt; no binary floating point.
-class _ExactDecimal {
-  static final _pattern = RegExp(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$');
-
-  static String parse(String input) {
-    final value = input.trim();
-    if (value.length > 120 || !_pattern.hasMatch(value)) {
-      throw const BalanceValidationException('أدخل رصيداً رقمياً صحيحاً');
-    }
-
-    var unsigned = value;
-    var negative = false;
-    if (unsigned.startsWith('-')) {
-      negative = true;
-      unsigned = unsigned.substring(1);
-    } else if (unsigned.startsWith('+')) {
-      unsigned = unsigned.substring(1);
-    }
-
-    final parts = unsigned.split('.');
-    final whole = parts[0].isEmpty ? '0' : parts[0];
-    final fraction = parts.length == 2 ? parts[1] : '';
-    var coefficient = BigInt.parse(whole + fraction);
-    var scale = fraction.length;
-
-    while (scale > 0 && coefficient % BigInt.from(10) == BigInt.zero) {
-      coefficient ~/= BigInt.from(10);
-      scale--;
-    }
-    if (coefficient == BigInt.zero) return '0';
-
-    if (scale == 0) {
-      return '${negative ? '-' : ''}${coefficient.toString()}';
-    }
-    final digits = coefficient.toString().padLeft(scale + 1, '0');
-    final splitAt = digits.length - scale;
-    final integerPart = digits.substring(0, splitAt);
-    final fractionalPart = digits.substring(splitAt);
-    return '${negative ? '-' : ''}$integerPart.$fractionalPart';
-  }
-}
