@@ -4,19 +4,33 @@ import 'dart:math' as math;
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 class PdfTextSpan {
-  const PdfTextSpan({required this.text, required this.left, required this.top, required this.right, required this.bottom});
+  const PdfTextSpan({
+    required this.text,
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+    this.isCharacter = false,
+  });
+
   final String text;
   final double left;
   final double top;
   final double right;
   final double bottom;
   final bool isCharacter;
+
   double get centerY => (top + bottom) / 2;
   double get height => (top - bottom).abs();
 }
 
 class PdfPageSnapshot {
-  const PdfPageSnapshot({required this.pageNumber, required this.text, this.spans = const []});
+  const PdfPageSnapshot({
+    required this.pageNumber,
+    required this.text,
+    this.spans = const [],
+  });
+
   final int pageNumber;
   final String text;
   final List<PdfTextSpan> spans;
@@ -33,14 +47,19 @@ class PdfImportRecord {
     required this.confidence,
     this.warnings = const [],
   });
+
   final String name;
   final String phone;
   final String address;
+
+  /// Signed balance: "عليك" minus "لك".
+  /// Positive means the customer owes the shop; negative means the shop owes the customer.
   final num balance;
   final String currency;
   final int pageNumber;
   final double confidence;
   final List<String> warnings;
+
   bool get needsReview => confidence < .82 || warnings.isNotEmpty;
 }
 
@@ -54,6 +73,7 @@ class PdfSmartImportResult {
     required this.strategy,
     required this.diagnostics,
   });
+
   final int pageCount;
   final int processedPages;
   final List<PdfImportRecord> records;
@@ -61,6 +81,7 @@ class PdfSmartImportResult {
   final List<int> ocrRequiredPages;
   final String strategy;
   final List<String> diagnostics;
+
   bool get requiresOcr => ocrRequiredPages.isNotEmpty;
 }
 
@@ -92,11 +113,11 @@ class ArabicTextNormalizer {
       .replaceAll(RegExp(r'[^\u0600-\u06ffa-z0-9]'), '');
 
   static double? parseBalance(String raw) {
-    var value = digits(raw).trim();
+    var value = digits(unorm.nfkc(raw)).trim();
     if (value.isEmpty) return null;
     final negative = value.contains('-') ||
-        (value.startsWith('(') && value.endsWith(')')) ||
-        value.contains('−');
+        value.contains('−') ||
+        (value.startsWith('(') && value.endsWith(')'));
     value = value.replaceAll(RegExp(r'[^0-9.,٫٬]'), '');
     if (value.isEmpty) return null;
     value = value.replaceAll('٬', '').replaceAll(',', '').replaceAll('٫', '.');
@@ -110,9 +131,22 @@ class ArabicTextNormalizer {
 class PdfSmartImportEngine {
   const PdfSmartImportEngine();
 
-  static const _nameHeaders = ['اسم العميل', 'اسم الزبون', 'اسم', 'العميل', 'الزبون', 'customer name', 'customer', 'name'];
-  static const _phoneHeaders = ['رقم الهاتف', 'الهاتف', 'الجوال', 'موبايل', 'phone', 'mobile', 'tel'];
-  static const _balanceHeaders = ['الرصيد', 'الرصيد الحالي', 'المبلغ', 'المتبقي', 'عليه', 'له', 'balance', 'amount', 'due'];
+  static const _nameHeaders = [
+    'اسم العميل', 'اسم الزبون', 'اسم', 'العميل', 'الزبون',
+    'customer name', 'customer', 'name',
+  ];
+  static const _phoneHeaders = [
+    'رقم الهاتف', 'الهاتف', 'الجوال', 'موبايل', 'phone', 'mobile', 'tel',
+  ];
+  static const _balanceHeaders = [
+    'الرصيد', 'الرصيد الحالي', 'المبلغ', 'المتبقي',
+    'balance', 'amount', 'due',
+  ];
+  static const _debitHeaders = [
+    'عليك', 'عليه', 'على العميل', 'مدين', 'debit', 'owed',
+  ];
+  static const _creditHeaders = ['لك', 'لنا', 'دائن', 'credit'];
+  static const _currencyHeaders = ['العملة', 'currency'];
   static const _addressHeaders = ['العنوان', 'المنطقة', 'الموقع', 'address', 'location'];
 
   PdfSmartImportResult parse(List<PdfPageSnapshot> pages) {
@@ -131,7 +165,14 @@ class PdfSmartImportEngine {
       }
       processed++;
       var header = <String>[];
-      var nameIndex = -1, phoneIndex = -1, balanceIndex = -1, addressIndex = -1;
+      var nameIndex = -1;
+      var phoneIndex = -1;
+      var balanceIndex = -1;
+      var debitIndex = -1;
+      var creditIndex = -1;
+      var currencyIndex = -1;
+      var addressIndex = -1;
+
       for (final line in lines.take(35)) {
         final cells = line.cells.map(ArabicTextNormalizer.normalize).toList();
         final n = _findHeader(cells, _nameHeaders);
@@ -157,11 +198,22 @@ class PdfSmartImportEngine {
           ignored++;
           continue;
         }
-        if (header.isNotEmpty && cells.map(ArabicTextNormalizer.normalize).join('|') == header.join('|')) {
+        if (header.isNotEmpty &&
+            cells.map(ArabicTextNormalizer.normalize).join('|') == header.join('|')) {
           ignored++;
           continue;
         }
-        final row = _recordFromCells(cells, page.pageNumber, nameIndex, phoneIndex, balanceIndex, addressIndex);
+        final row = _recordFromCells(
+          cells,
+          page.pageNumber,
+          nameIndex,
+          phoneIndex,
+          balanceIndex,
+          debitIndex,
+          creditIndex,
+          currencyIndex,
+          addressIndex,
+        );
         if (row == null) {
           ignored++;
           continue;
@@ -171,8 +223,8 @@ class PdfSmartImportEngine {
     }
 
     final strategy = pages.any((p) => p.spans.isNotEmpty)
-        ? 'PDFium text + character geometry + row/column reconstruction'
-        : 'PDFium page text + conservative line parser';
+        ? 'PDFium structured text + per-character geometry + RTL row/column reconstruction'
+        : 'PDFium page text + conservative delimited-line parser';
     return PdfSmartImportResult(
       pageCount: pages.length,
       processedPages: processed,
@@ -215,19 +267,27 @@ class PdfSmartImportEngine {
     }
 
     return groups.map((group) {
-      if (group.length == 1 && RegExp(r'[|;\\t]').hasMatch(group.single.text)) {
-        final delimiter = group.single.text.contains('|') ? '|' : group.single.text.contains(';') ? ';' : '\\t';
-        return _LayoutLine(group.single.text.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList());
+      if (group.length == 1 && RegExp(r'[|;\t]').hasMatch(group.single.text)) {
+        final delimiter = group.single.text.contains('|')
+            ? '|'
+            : group.single.text.contains(';')
+                ? ';'
+                : '\t';
+        return _LayoutLine(
+          group.single.text.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
+        );
       }
+
       group.sort((a, b) => a.left.compareTo(b.left));
       final runs = <List<PdfTextSpan>>[];
       final averageHeight =
-          group.map((s) => s.height).fold<double>(0, (a, b) => a + b) /
-          group.length;
+          group.map((s) => s.height).fold<double>(0, (a, b) => a + b) / group.length;
       final gapThreshold = math.max(9.0, averageHeight * 1.35);
       for (final span in group) {
         final previousRun = runs.isEmpty ? null : runs.last;
-        final previousRight = previousRun?.map((item) => item.right).reduce((a, b) => a > b ? a : b);
+        final previousRight = previousRun
+            ?.map((item) => item.right)
+            .reduce((a, b) => a > b ? a : b);
         final gap = previousRight == null ? 0 : span.left - previousRight;
         if (previousRun == null || gap > gapThreshold) {
           runs.add([span]);
@@ -235,17 +295,21 @@ class PdfSmartImportEngine {
           previousRun.add(span);
         }
       }
+
       final cells = <String>[];
       for (final run in runs) {
         final isArabic = run.any(
-          (span) => RegExp(r'[\\u0600-\\u06FF]').hasMatch(span.text),
+          (span) => RegExp(r'[\u0600-\u06FF]').hasMatch(span.text),
         );
         run.sort(
           isArabic
               ? (a, b) => b.right.compareTo(a.right)
               : (a, b) => a.left.compareTo(b.left),
         );
-        cells.add(run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' '));
+        final value = run.every((span) => span.isCharacter)
+            ? run.map((span) => span.text).join()
+            : run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' ');
+        cells.add(value.trim());
       }
       return _LayoutLine(cells.where((e) => e.isNotEmpty).toList());
     }).where((line) => line.cells.isNotEmpty).toList();
@@ -254,7 +318,6 @@ class PdfSmartImportEngine {
   int _findHeader(List<String> cells, List<String> aliases) {
     for (var i = 0; i < cells.length; i++) {
       if (aliases.any((alias) => cells[i] == alias || cells[i].contains(alias))) return i;
-      // Reverse only known header candidates, never arbitrary customer names.
       final reversed = String.fromCharCodes(cells[i].runes.toList().reversed);
       if (aliases.any((alias) => ArabicTextNormalizer.normalize(reversed) == alias)) return i;
     }
@@ -272,24 +335,53 @@ class PdfSmartImportEngine {
     int currencyIndex,
     int addressIndex,
   ) {
-    final numeric = <int, double>{};
-    for (var i = 0; i < cells.length; i++) {
-      final amount = ArabicTextNormalizer.parseBalance(cells[i]);
-      if (amount != null) numeric[i] = amount;
+    double? amountAt(int index) {
+      if (index < 0 || index >= cells.length) return null;
+      return ArabicTextNormalizer.parseBalance(cells[index]);
     }
+
+    final hasSplitBalance = debitIndex >= 0 &&
+        creditIndex >= 0 &&
+        debitIndex < cells.length &&
+        creditIndex < cells.length;
+    final debitAmount = hasSplitBalance ? amountAt(debitIndex) : null;
+    final creditAmount = hasSplitBalance ? amountAt(creditIndex) : null;
     var actualBalanceIndex = balanceIndex;
-    if (actualBalanceIndex < 0 || actualBalanceIndex >= cells.length ||
-        !numeric.containsKey(actualBalanceIndex)) {
-      actualBalanceIndex = numeric.keys.isEmpty ? -1 : numeric.keys.last;
+    double? signedBalance;
+
+    if (hasSplitBalance) {
+      signedBalance = (debitAmount ?? 0) - (creditAmount ?? 0);
+    } else if (actualBalanceIndex >= 0 && actualBalanceIndex < cells.length) {
+      signedBalance = amountAt(actualBalanceIndex);
+    } else if (debitIndex >= 0 && amountAt(debitIndex) != null) {
+      signedBalance = amountAt(debitIndex);
+    } else if (creditIndex >= 0 && amountAt(creditIndex) != null) {
+      signedBalance = -amountAt(creditIndex)!;
+    } else {
+      final numeric = <int, double>{};
+      for (var i = 0; i < cells.length; i++) {
+        final amount = ArabicTextNormalizer.parseBalance(cells[i]);
+        if (amount != null) numeric[i] = amount;
+      }
+      if (numeric.isNotEmpty) {
+        actualBalanceIndex = numeric.keys.last;
+        signedBalance = numeric[actualBalanceIndex];
+      }
     }
-    if (actualBalanceIndex < 0) return null;
+    if (signedBalance == null) return null;
 
     var actualNameIndex = nameIndex;
-    if (actualNameIndex < 0 || actualNameIndex >= cells.length ||
+    if (actualNameIndex < 0 ||
+        actualNameIndex >= cells.length ||
         !_hasLetters(cells[actualNameIndex])) {
       actualNameIndex = -1;
       for (var i = 0; i < cells.length; i++) {
-        if (i != actualBalanceIndex && i != phoneIndex && _hasLetters(cells[i])) {
+        if (i != actualBalanceIndex &&
+            i != debitIndex &&
+            i != creditIndex &&
+            i != phoneIndex &&
+            i != currencyIndex &&
+            _hasLetters(cells[i])) {
           actualNameIndex = i;
           break;
         }
@@ -300,31 +392,50 @@ class PdfSmartImportEngine {
     if (name.length < 2 || _isNoise(name)) return null;
 
     var phone = '';
-    if (phoneIndex >= 0 && phoneIndex < cells.length) phone = _phone(cells[phoneIndex]);
-    if (phone.isEmpty && phoneIndex >= 0) {
-      for (final cell in cells) {
-        final candidate = _phone(cell);
-        if (candidate.isNotEmpty) { phone = candidate; break; }
-      }
+    if (phoneIndex >= 0 && phoneIndex < cells.length) {
+      phone = _phone(cells[phoneIndex]);
     }
     var address = '';
     if (addressIndex >= 0 && addressIndex < cells.length && addressIndex != actualNameIndex) {
       address = cells[addressIndex];
     }
+
+    final hasHeaderMapping = nameIndex >= 0 &&
+        (balanceIndex >= 0 || hasSplitBalance || debitIndex >= 0 || creditIndex >= 0);
+    final confidence = hasHeaderMapping ? .94 : (phone.isNotEmpty ? .72 : .58);
+    final warnings = <String>[];
+    if (!hasHeaderMapping) {
+      warnings.add('لم يتم العثور على صف عناوين واضح؛ راجع ربط الاسم والرصيد.');
+    }
+    if (phoneIndex >= 0 && phone.isEmpty) {
+      warnings.add('رقم الهاتف غير موجود أو غير واضح.');
+    }
+
+    var currency = '';
+    if (currencyIndex >= 0 && currencyIndex < cells.length) {
+      currency = cells[currencyIndex];
+    } else {
+      currency = cells.firstWhere(
+        (cell) => ArabicTextNormalizer.normalize(cell).contains('ريال'),
+        orElse: () => '',
+      );
+    }
     if (address.isEmpty) {
       for (var i = 0; i < cells.length; i++) {
-        if (i != actualNameIndex && i != actualBalanceIndex && i != phoneIndex && _hasLetters(cells[i])) {
+        if (i != actualNameIndex &&
+            i != actualBalanceIndex &&
+            i != debitIndex &&
+            i != creditIndex &&
+            i != currencyIndex &&
+            i != phoneIndex &&
+            _hasLetters(cells[i]) &&
+            !ArabicTextNormalizer.normalize(cells[i]).contains('ريال')) {
           address = cells[i];
           break;
         }
       }
     }
-    final hasHeaderMapping = nameIndex >= 0 &&
-        (balanceIndex >= 0 || (debitIndex >= 0 && creditIndex >= 0));
-    final confidence = hasHeaderMapping ? .94 : (phone.isNotEmpty ? .72 : .58);
-    final warnings = <String>[];
-    if (!hasHeaderMapping) warnings.add('لم يتم العثور على صف عناوين واضح؛ راجع ربط الاسم والرصيد.');
-    if (phoneIndex >= 0 && phone.isEmpty) warnings.add('رقم الهاتف غير موجود أو غير واضح.');
+
     return PdfImportRecord(
       name: name,
       phone: phone,
@@ -332,20 +443,19 @@ class PdfSmartImportEngine {
       balance: signedBalance,
       pageNumber: page,
       confidence: confidence,
-      currency: currencyIndex >= 0 && currencyIndex < cells.length
-          ? cells[currencyIndex]
-          : cells.firstWhere((cell) => ArabicTextNormalizer.normalize(cell).contains('ريال'), orElse: () => ''),
+      currency: currency,
       warnings: warnings,
     );
   }
 
   String _phone(String value) {
     final normalized = ArabicTextNormalizer.digits(value);
-    final match = RegExp(r'(?:\+?967[- ]?)?7\d{8}|\b\d{9,15}\b').firstMatch(normalized);
+    final match = RegExp(r'(?:\+?967[- ]?)?7\d{8}').firstMatch(normalized);
     return match?.group(0) ?? '';
   }
 
   bool _hasLetters(String value) => RegExp(r'[\u0600-\u06FFa-zA-Z]').hasMatch(value);
+
   bool _isNoise(String value) {
     final v = ArabicTextNormalizer.normalize(value);
     if (v.isEmpty || RegExp(r'^\d{1,4}$').hasMatch(v)) return true;
