@@ -45,16 +45,16 @@ class UniversalFileExtractor {
       final snapshots = <PdfPageSnapshot>[];
       for (var pageIndex = 0; pageIndex < doc.pages.length; pageIndex++) {
         final page = doc.pages[pageIndex];
-        final result = await page.loadText();
-        final pageText = result?.fullText ?? '';
+        final result = await page.loadStructuredText(ensureLoaded: true);
+        final pageText = result.fullText;
         if (pageText.trim().isNotEmpty) parts.add(pageText);
-        final spans = result?.fragments.map((fragment) => PdfTextSpan(
+        final spans = result.fragments.map((fragment) => PdfTextSpan(
           text: fragment.text,
           left: fragment.bounds.left,
           top: fragment.bounds.top,
           right: fragment.bounds.right,
           bottom: fragment.bounds.bottom,
-        )).where((span) => span.text.trim().isNotEmpty).toList() ?? <PdfTextSpan>[];
+        )).where((span) => span.text.trim().isNotEmpty).toList();
         snapshots.add(PdfPageSnapshot(
           pageNumber: pageIndex + 1,
           text: pageText,
