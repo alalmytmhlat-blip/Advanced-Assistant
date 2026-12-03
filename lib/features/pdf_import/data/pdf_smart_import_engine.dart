@@ -384,23 +384,6 @@ class PdfSmartImportEngine {
   bool _isCellReversed(List<bool> reversedCells, int index) =>
       index >= 0 && index < reversedCells.length && reversedCells[index];
 
-  bool _delimitedArabicSequenceIsReversed(
-    List<PdfTextSpan> ordered,
-    String delimiter,
-  ) {
-    var current = <PdfTextSpan>[];
-    var reversed = false;
-    for (final span in ordered) {
-      if (span.text == delimiter) {
-        reversed = reversed || _arabicRunSequenceIsReversed(current);
-        current = <PdfTextSpan>[];
-      } else {
-        current.add(span);
-      }
-    }
-    return reversed || _arabicRunSequenceIsReversed(current);
-  }
-
   bool _arabicRunSequenceIsReversed(List<PdfTextSpan> spans) {
     final arabic = spans
         .where((span) => RegExp(r'[\u0600-\u06FF]').hasMatch(span.text))
