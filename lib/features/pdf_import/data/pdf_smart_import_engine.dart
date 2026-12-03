@@ -472,10 +472,12 @@ class PdfSmartImportEngine {
     // not part of the customer's name; remove it only when the suffix is
     // explicitly recognizable as a currency label.
     final currencySuffix = RegExp(
-      r'\\s*[-–—]\\s*(?:ريال\\s*يمني|يمني\\s*ريال)\\s*    // Prefer PDFium's Unicode text order for data cells. Geometry is used to
-    // detect columns, but an increasing X coordinate alone does not prove the
-    // Arabic string is reversed: PDFium may already have returned logical text.
-    // Reverse data only when the page header itself is demonstrably reversed.
+      r'\s*[-–—]\s*(?:ريال\s*يمني|يمني\s*ريال)\s*$',
+      caseSensitive: false,
+    );
+    if (currencySuffix.hasMatch(rawName)) {
+      rawName = rawName.replaceFirst(currencySuffix, '').trim();
+    }
     final name = reverseArabicWords
         ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
         : rawName;
