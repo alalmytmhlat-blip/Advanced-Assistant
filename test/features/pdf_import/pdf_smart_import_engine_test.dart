@@ -181,6 +181,21 @@ List<PdfTextSpan> characterSpans(
       expect(result.records, isEmpty);
     });
 
+    test('restores reversed Arabic only when the detected header proves it', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(
+          pageNumber: 1,
+          text: '''
+ليمعلا | ديصرلا
+دمحأ | 100-
+''',
+        ),
+      ]);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'أحمد');
+      expect(result.records.single.balance, -100);
+    });
+
     test('does not invent records for image-only pages', () {
       final result = engine.parse([
         const PdfPageSnapshot(pageNumber: 1, text: ''),
