@@ -139,7 +139,7 @@ class PdfSmartImportEngine {
   const PdfSmartImportEngine();
 
   static const _nameHeaders = [
-    'اسم العميل', 'اسم الزبون', 'اسم', 'العميل', 'الزبون',
+    'اسم العميل', 'اسم الزبون', 'اسم', 'الاسم', 'العميل', 'الزبون',
     'customer name', 'customer', 'name',
   ];
   static const _phoneHeaders = [
