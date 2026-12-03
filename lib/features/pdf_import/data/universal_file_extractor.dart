@@ -63,6 +63,7 @@ class UniversalFileExtractor {
             right: bounds.right,
             bottom: bounds.bottom,
             isCharacter: true,
+            sequenceIndex: i,
           ));
         }
         snapshots.add(PdfPageSnapshot(
