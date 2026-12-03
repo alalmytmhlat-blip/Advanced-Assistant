@@ -41,6 +41,10 @@ List<PdfTextSpan> characterSpans(
       expect(ArabicTextNormalizer.digits('۱۲۳'), '123');
       expect(ArabicTextNormalizer.normalize('ﻣﺤﻤﺪ'), 'محمد');
       expect(ArabicTextNormalizer.parseBalance('-١٢٥٬٠٠٠'), -125000);
+      expect(
+        ArabicTextNormalizer.cleanCustomerName('عبدالله حسن فتيۚܣ-رʈال يمۚܣ'),
+        'عبدالله حسن فتي',
+      );
     });
 
     test('recognizes trailing minus and accounting parentheses', () {
