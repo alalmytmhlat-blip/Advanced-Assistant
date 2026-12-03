@@ -32,7 +32,7 @@ void main() {
       final page = const PdfPageSnapshot(
         pageNumber: 1,
         text: '',
-        spans: const [
+        spans: [
           PdfTextSpan(text: 'الرصيد', left: 20, top: 750, right: 62, bottom: 738),
           PdfTextSpan(text: 'الهاتف', left: 160, top: 750, right: 200, bottom: 738),
           PdfTextSpan(text: 'اسم العميل', left: 300, top: 750, right: 370, bottom: 738),
