@@ -245,6 +245,40 @@ List<PdfTextSpan> characterSpans(
     });
   });
 
+  test('extracts Arabic names, Hindi digits and trailing negative from an actual PDF file', () async {
+    final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-arabic-plugin-');
+    final directory = await Directory.systemTemp.createTemp('pdfrx-arabic-fixture-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => pluginDirectory.path,
+    );
+    try {
+      final file = File('${directory.path}/arabic_customers.pdf');
+      await file.writeAsBytes(await buildSyntheticArabicPdf([
+        'اسم العميل | الهاتف | الرصيد',
+        'أحمد محمد | ٧٧٧١٢٣٤٥٦ | ١٢٥٬٠٠٠-',
+      ]));
+      final extracted = await UniversalFileExtractor().extract(file);
+      expect(extracted.format, 'PDF');
+      expect(extracted.pageCount, 1);
+      expect(extracted.text, contains('أحمد محمد'));
+      final result = const PdfSmartImportEngine().parse(extracted.pdfPages);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'أحمد محمد');
+      expect(result.records.single.phone, '777123456');
+      expect(result.records.single.balance, -125000);
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+      await directory.delete(recursive: true);
+      await pluginDirectory.delete(recursive: true);
+    }
+  });
+
   test('recognizes an actual image-only PDF as OCR-required, not empty data', () async {
     final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-image-plugin-');
     final directory = await Directory.systemTemp.createTemp('pdfrx-image-fixture-');
