@@ -1,8 +1,9 @@
-// ignore_for_file: curly_braces_in_flow_control_structures, prefer_interpolation_to_compose_strings
 import 'dart:io';
 
+import 'pdf_smart_import_engine.dart';
 import 'universal_file_extractor.dart';
 import '../../../core/auth/authorization_service.dart';
+import '../../customers/data/customer_balance_repository.dart';
 import '../../customers/data/customer_model.dart';
 import '../../customers/data/customer_repository.dart';
 import '../../inventory/data/inventory_repository.dart';
@@ -15,19 +16,35 @@ class PdfImportRow {
     required this.isDuplicate,
     required this.duplicateReason,
     required this.selected,
+    this.confidence = 0,
+    this.pageNumber = 0,
+    this.warnings = const [],
   });
 
+  /// Customers: name, phone, address, signed balance, currency.
+  /// Inventory: name, code, size, quantity, unit, minimum, category.
   final List<String> values;
   final bool isDuplicate;
   final String? duplicateReason;
   final bool selected;
+  final double confidence;
+  final int pageNumber;
+  final List<String> warnings;
 
-  PdfImportRow copyWith({bool? selected}) => PdfImportRow(
-        values: values,
-        isDuplicate: isDuplicate,
-        duplicateReason: duplicateReason,
-        selected: selected ?? this.selected,
-      );
+  PdfImportRow copyWith({
+    bool? selected,
+    List<String>? values,
+    bool? isDuplicate,
+    String? duplicateReason,
+  }) => PdfImportRow(
+    values: values ?? this.values,
+    isDuplicate: isDuplicate ?? this.isDuplicate,
+    duplicateReason: duplicateReason ?? this.duplicateReason,
+    selected: selected ?? this.selected,
+    confidence: confidence,
+    pageNumber: pageNumber,
+    warnings: warnings,
+  );
 }
 
 class PdfImportPreview {
@@ -36,15 +53,23 @@ class PdfImportPreview {
     required this.rows,
     required this.ignoredLines,
     required this.pageCount,
+    this.processedPageCount = 0,
+    this.ocrRequiredPages = const [],
+    this.diagnostics = const [],
   });
 
   final PdfImportKind kind;
   final List<PdfImportRow> rows;
   final int ignoredLines;
   final int pageCount;
+  final int processedPageCount;
+  final List<int> ocrRequiredPages;
+  final List<String> diagnostics;
 
   int get selectedCount =>
       rows.where((row) => row.selected && !row.isDuplicate).length;
+  int get duplicateCount => rows.where((row) => row.isDuplicate).length;
+  int get reviewCount => rows.where((row) => row.warnings.isNotEmpty || row.confidence < .82).length;
 }
 
 class PdfImportResult {
@@ -52,11 +77,15 @@ class PdfImportResult {
     required this.imported,
     required this.failed,
     required this.duplicatesSkipped,
+    this.balancesImported = 0,
+    this.balanceFailures = 0,
   });
 
   final int imported;
   final int failed;
   final int duplicatesSkipped;
+  final int balancesImported;
+  final int balanceFailures;
 }
 
 class PdfImportService {
@@ -64,60 +93,121 @@ class PdfImportService {
 
   final AuthorizationService authorization;
   final UniversalFileExtractor _extractor = UniversalFileExtractor();
+  final PdfSmartImportEngine _pdfEngine = const PdfSmartImportEngine();
 
   Future<PdfImportPreview> prepare(File file, PdfImportKind kind) async {
     final extracted = await _extractor.extract(file);
-    if (extracted.text.trim().isEmpty) {
-      throw FormatException(
-        'لم يتم استخراج بيانات من ملف ${extracted.format}. '
-        'قد يكون الملف PDF مصورًا ويحتاج إلى OCR.',
+    if (kind == PdfImportKind.customers && extracted.format == 'PDF') {
+      final result = _pdfEngine.parse(extracted.pdfPages);
+      final existing = await CustomerRepository(
+        authorization.database,
+        authorization,
+      ).search('', includeArchived: true);
+      final existingNames = existing
+          .map((customer) => ArabicTextNormalizer.compactName(customer.name))
+          .where((name) => name.isNotEmpty)
+          .toSet();
+      final existingPhones = existing
+          .map((customer) => ArabicTextNormalizer.digits(customer.phone ?? '').replaceAll(RegExp(r'\D'), ''))
+          .where((phone) => phone.isNotEmpty)
+          .toSet();
+      final seenNames = <String>{};
+      final seenPhones = <String>{};
+      final rows = result.records.map((record) {
+        final nameKey = ArabicTextNormalizer.compactName(record.name);
+        final phoneKey = ArabicTextNormalizer.digits(record.phone).replaceAll(RegExp(r'\D'), '');
+        final sameName = nameKey.isNotEmpty &&
+            (existingNames.contains(nameKey) || !seenNames.add(nameKey));
+        final samePhone = phoneKey.isNotEmpty &&
+            (existingPhones.contains(phoneKey) || !seenPhones.add(phoneKey));
+        final duplicate = sameName || samePhone;
+        final values = [
+          record.name,
+          record.phone,
+          record.address,
+          record.balance.toString(),
+          record.currency,
+        ];
+        return PdfImportRow(
+          values: values,
+          isDuplicate: duplicate,
+          duplicateReason: duplicate
+              ? (samePhone ? 'رقم الهاتف موجود مسبقاً أو تكرر في الملف' : 'اسم العميل مطابق أو متكرر')
+              : null,
+          selected: !duplicate && !record.needsReview,
+          confidence: record.confidence,
+          pageNumber: record.pageNumber,
+          warnings: record.warnings,
+        );
+      }).toList();
+      return PdfImportPreview(
+        kind: kind,
+        rows: rows,
+        ignoredLines: result.ignoredLines,
+        pageCount: result.pageCount,
+        processedPageCount: result.processedPages,
+        ocrRequiredPages: result.ocrRequiredPages,
+        diagnostics: result.diagnostics,
       );
     }
 
+    if (extracted.text.trim().isEmpty) {
+      throw FormatException(
+        'لم يتم استخراج نص من ملف ${extracted.format}. '
+        'إذا كان PDF مصوراً فصفحات OCR المطلوبة تظهر في تقرير المعاينة.',
+      );
+    }
     return kind == PdfImportKind.customers
-        ? _prepareCustomers(extracted.text, extracted.pageCount)
+        ? _prepareDelimitedCustomers(extracted.text, extracted.pageCount)
         : _prepareInventory(extracted.text, extracted.pageCount);
   }
 
-  Future<PdfImportPreview> _prepareCustomers(String text, int pages) async {
+  Future<PdfImportPreview> _prepareDelimitedCustomers(String text, int pages) async {
     final existing = await CustomerRepository(
       authorization.database,
       authorization,
     ).search('', includeArchived: true);
-    final names = existing.map((customer) => _normalize(customer.name)).toSet();
-    final phones = existing
-        .map((customer) => _normalize(customer.phone ?? ''))
-        .where((phone) => phone.isNotEmpty)
-        .toSet();
+    final names = existing.map((c) => ArabicTextNormalizer.compactName(c.name)).toSet();
+    final phones = existing.map((c) => (c.phone ?? '').replaceAll(RegExp(r'\D'), '')).toSet();
     final seenNames = <String>{};
     final seenPhones = <String>{};
-    final parsed = _parseLines(text, PdfImportKind.customers);
-
-    final rows = parsed.rows.map((columns) {
-      final mapped = _mapCustomerColumns(columns);
-      final name = mapped[0];
-      final phone = mapped[1];
-      final normalizedName = _normalize(name);
-      final normalizedPhone = _normalize(phone);
-      final duplicate = normalizedName.isEmpty ||
-          names.contains(normalizedName) ||
-          (phone.isNotEmpty && phones.contains(normalizedPhone)) ||
-          !seenNames.add(normalizedName) ||
-          (phone.isNotEmpty && !seenPhones.add(normalizedPhone));
-
-      return PdfImportRow(
-        values: mapped,
+    final rows = <PdfImportRow>[];
+    var ignored = 0;
+    for (final raw in text.split(RegExp(r'\r?\n'))) {
+      final cells = _split(raw);
+      if (cells.length < 2 || _isHeader(raw)) {
+        ignored++;
+        continue;
+      }
+      final name = cells.first.trim();
+      final phone = cells.length > 1 ? cells[1].trim() : '';
+      final balance = cells.length > 2
+          ? (ArabicTextNormalizer.parseBalance(cells[2])?.toString() ?? '')
+          : '';
+      if (name.length < 2 || !RegExp(r'[\u0600-\u06FFa-zA-Z]').hasMatch(name)) {
+        ignored++;
+        continue;
+      }
+      final nameKey = ArabicTextNormalizer.compactName(name);
+      final phoneKey = phone.replaceAll(RegExp(r'\D'), '');
+      final duplicate = names.contains(nameKey) ||
+          (nameKey.isNotEmpty && !seenNames.add(nameKey)) ||
+          (phoneKey.isNotEmpty && (phones.contains(phoneKey) || !seenPhones.add(phoneKey)));
+      rows.add(PdfImportRow(
+        values: [name, phone, '', balance, ''],
         isDuplicate: duplicate,
-        duplicateReason: duplicate ? 'اسم أو هاتف موجود مسبقًا' : null,
-        selected: !duplicate,
-      );
-    }).toList();
-
+        duplicateReason: duplicate ? 'اسم أو هاتف مكرر' : null,
+        selected: !duplicate && balance.isNotEmpty,
+        confidence: .55,
+        warnings: const ['ملف غير PDF أو لا يحتوي على إحداثيات PDF؛ راجع الحقول قبل الحفظ.'],
+      ));
+    }
     return PdfImportPreview(
       kind: PdfImportKind.customers,
       rows: rows,
-      ignoredLines: parsed.ignored,
+      ignoredLines: ignored,
       pageCount: pages,
+      processedPageCount: pages,
     );
   }
 
@@ -127,19 +217,23 @@ class PdfImportService {
       authorization,
     ).list(includeArchived: true, limit: 1000);
     final keys = existing
-        .map((item) =>
-            '${_normalize(item.name)}|${_normalize(item.code ?? '')}')
+        .map((item) => '${ArabicTextNormalizer.compactName(item.name)}|${item.code ?? ''}')
         .toSet();
-    final seenKeys = <String>{};
-    final parsed = _parseLines(text, PdfImportKind.inventory);
-
-    final rows = parsed.rows.map((columns) {
+    final seen = <String>{};
+    final rows = <PdfImportRow>[];
+    var ignored = 0;
+    for (final raw in text.split(RegExp(r'\r?\n'))) {
+      final columns = _split(raw);
+      if (columns.isEmpty || _isHeader(raw)) {
+        ignored++;
+        continue;
+      }
       final name = columns[0];
+      if (name.length < 2) { ignored++; continue; }
       final code = columns.length > 1 ? columns[1] : '';
-      final key = '${_normalize(name)}|${_normalize(code)}';
-      final duplicate = keys.contains(key) || !seenKeys.add(key);
-
-      return PdfImportRow(
+      final key = '${ArabicTextNormalizer.compactName(name)}|$code';
+      final duplicate = keys.contains(key) || !seen.add(key);
+      rows.add(PdfImportRow(
         values: [
           name,
           code,
@@ -150,53 +244,56 @@ class PdfImportService {
           columns.length > 6 ? columns[6] : '',
         ],
         isDuplicate: duplicate,
-        duplicateReason: duplicate ? 'اسم الصنف والكود موجودان مسبقًا' : null,
+        duplicateReason: duplicate ? 'اسم الصنف والكود موجودان مسبقاً' : null,
         selected: !duplicate,
-      );
-    }).toList();
-
+        confidence: .65,
+        warnings: const ['راجع حقول الصنف قبل الحفظ.'],
+      ));
+    }
     return PdfImportPreview(
       kind: PdfImportKind.inventory,
       rows: rows,
-      ignoredLines: parsed.ignored,
+      ignoredLines: ignored,
       pageCount: pages,
+      processedPageCount: pages,
     );
   }
 
   Future<PdfImportResult> commit(PdfImportPreview preview) async {
-    var imported = 0;
-    var failed = 0;
-    final duplicates =
-        preview.rows.where((row) => row.isDuplicate).length;
-
+    var imported = 0, failed = 0, duplicates = preview.duplicateCount;
+    var balancesImported = 0, balanceFailures = 0;
     if (preview.kind == PdfImportKind.customers) {
-      final repository = CustomerRepository(
-        authorization.database,
-        authorization,
-      );
-      for (final row
-          in preview.rows.where((row) => row.selected && !row.isDuplicate)) {
+      final customers = CustomerRepository(authorization.database, authorization);
+      final balances = CustomerBalanceRepository(authorization.database, authorization);
+      for (final row in preview.rows.where((r) => r.selected && !r.isDuplicate)) {
         try {
-          await repository.create(
-            CustomerDraft(
-              name: row.values[0],
-              phone: row.values[1],
-              address: row.values[2],
-              category: row.values[3],
-            ),
-          );
+          final customer = await customers.create(CustomerDraft(
+            name: row.values[0],
+            phone: row.values[1],
+            address: row.values[2],
+            importSource: 'PDF Smart Import',
+          ));
           imported++;
+          final amount = ArabicTextNormalizer.parseBalance(row.values[3]);
+          if (amount != null && amount != 0) {
+            try {
+              await balances.updateBalance(
+                customerId: customer.id,
+                newBalance: amount.toString(),
+                reason: 'استيراد رصيد من ملف PDF',
+              );
+              balancesImported++;
+            } catch (_) {
+              balanceFailures++;
+            }
+          }
         } catch (_) {
           failed++;
         }
       }
     } else {
-      final repository = InventoryRepository(
-        authorization.database,
-        authorization,
-      );
-      for (final row
-          in preview.rows.where((row) => row.selected && !row.isDuplicate)) {
+      final repository = InventoryRepository(authorization.database, authorization);
+      for (final row in preview.rows.where((r) => r.selected && !r.isDuplicate)) {
         try {
           await repository.create(
             name: row.values[0],
@@ -213,196 +310,43 @@ class PdfImportService {
         }
       }
     }
-
     return PdfImportResult(
       imported: imported,
       failed: failed,
       duplicatesSkipped: duplicates,
+      balancesImported: balancesImported,
+      balanceFailures: balanceFailures,
     );
   }
 
-  ({List<List<String>> rows, int ignored}) _parseLines(
-    String text,
-    PdfImportKind kind,
-  ) {
-    final rows = <List<String>>[];
-    var ignored = 0;
-
-    for (final raw in text.split(RegExp(r'\r?\n'))) {
-      final line = raw
-          .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e]'), '')
-          .trim();
-      if (line.isEmpty || line.length < 2 || _isHeaderOrNoise(line)) {
-        ignored++;
-        continue;
-      }
-
-      final delimiter = line.contains('\t')
-          ? '\t'
-          : line.contains('|')
-              ? '|'
-              : line.contains(';')
-                  ? ';'
-                  : line.contains(',')
-                      ? ','
-                      : null;
-
-      List<String> columns;
-      if (delimiter != null) {
-        columns = _splitQuoted(line, delimiter);
-      } else {
-        columns = line.split(RegExp(r'\s{2,}'));
-        if (columns.length == 1 && kind == PdfImportKind.customers) {
-          final phoneMatch = RegExp(
-            r'(?:\+?967[- ]?)?7\d{8}|\b\d{7,15}\b',
-          ).firstMatch(line);
-          if (phoneMatch != null) {
-            final phone = phoneMatch.group(0)!;
-            final before = line.substring(0, phoneMatch.start).trim();
-            final after = line.substring(phoneMatch.end).trim();
-            columns = [before.isNotEmpty ? before : after, phone];
-          }
-        }
-      }
-
-      columns =
-          columns.map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
-      if (columns.isEmpty || columns.first.length > 240) {
-        ignored++;
-        continue;
-      }
-
-      if (columns.length == 1) {
-        final value = columns.single;
-        final hasText =
-            RegExp(r'[\u0600-\u06FFa-zA-Z]').hasMatch(value);
-        final numeric =
-            RegExp(r'^[-+]?\d+(?:[.,]\d+)?$').hasMatch(value);
-        if (!hasText || numeric) {
-          ignored++;
-          continue;
-        }
-      }
-
-      rows.add(columns);
-    }
-
-    return (rows: rows, ignored: ignored);
-  }
-
-  List<String> _mapCustomerColumns(List<String> columns) {
-    final values =
-        columns.map((value) => value.trim()).where((value) => value.isNotEmpty).toList();
-    final phonePattern = RegExp(r'(?:\+?967[- ]?)?7\d{8}');
-    var phone = '';
-    var phoneIndex = -1;
-
-    for (var index = 0; index < values.length; index++) {
-      final match = phonePattern.firstMatch(values[index]);
-      if (match != null) {
-        phone = match.group(0)!;
-        phoneIndex = index;
-        break;
-      }
-    }
-
-    if (phone.isEmpty) {
-      for (var index = 0; index < values.length; index++) {
-        if (RegExp(r'^\d{9,15}$').hasMatch(values[index])) {
-          phone = values[index];
-          phoneIndex = index;
-          break;
-        }
-      }
-    }
-
-    final textFields = <String>[];
-    for (var index = 0; index < values.length; index++) {
-      if (index == phoneIndex) continue;
-      final value = values[index];
-      if (RegExp(r'^[-+]?\d+(?:[.,]\d+)?$').hasMatch(value)) continue;
-      if (RegExp(r'[\u0600-\u06FFa-zA-Z]').hasMatch(value)) {
-        textFields.add(value);
-      }
-    }
-
-    final name = textFields.isNotEmpty ? textFields.first : '';
-    final address = textFields.length > 1 ? textFields[1] : '';
-    final category = textFields.length > 2 ? textFields[2] : '';
-    return [name, phone, address, category];
-  }
-
-  bool _isHeaderOrNoise(String line) {
-    final value = _normalize(line);
-    if (RegExp(r'^\d{1,4}$').hasMatch(value)) return true;
-
-    const headers = [
-      'الاسم',
-      'اسم العميل',
-      'اسم الزبون',
-      'العميل',
-      'العملاء',
-      'الزبون',
-      'الزبائن',
-      'رقم الهاتف',
-      'الهاتف',
-      'الجوال',
-      'اسم الصنف',
-      'الصنف',
-      'الاصناف',
-      'الكمية',
-      'الرصيد',
-      'name',
-      'customer',
-      'customers',
-      'phone',
-      'mobile',
-      'item',
-      'items',
-      'quantity',
-      'balance',
-    ];
-    if (headers.any((header) => value == _normalize(header))) return true;
-    if (value.startsWith('عام #العملاء') ||
-        value.startsWith('عام العملاء')) {
-      return true;
-    }
-    return false;
-  }
-
-  List<String> _splitQuoted(String line, String delimiter) {
-    final result = <String>[];
-    final cell = StringBuffer();
+  List<String> _split(String line) {
+    final delimiter = line.contains('\t') ? '\t' : line.contains('|') ? '|' : ',';
+    final cells = <String>[];
+    final current = StringBuffer();
     var quoted = false;
-
-    for (var index = 0; index < line.length; index++) {
-      final character = line[index];
-      if (character == '"') {
-        if (quoted && index + 1 < line.length && line[index + 1] == '"') {
-          cell.write('"');
-          index++;
+    for (var i = 0; i < line.length; i++) {
+      final c = line[i];
+      if (c == '"') {
+        if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+          current.write('"');
+          i++;
         } else {
           quoted = !quoted;
         }
-      } else if (character == delimiter && !quoted) {
-        result.add(cell.toString().trim());
-        cell.clear();
+      } else if (c == delimiter && !quoted) {
+        cells.add(current.toString().trim());
+        current.clear();
       } else {
-        cell.write(character);
+        current.write(c);
       }
     }
-
-    result.add(cell.toString().trim());
-    return result;
+    cells.add(current.toString().trim());
+    return cells;
   }
 
-  String _normalize(String value) => value
-      .trim()
-      .toLowerCase()
-      .replaceAll(RegExp(r'[\u064B-\u065F\u0670ـ]'), '')
-      .replaceAll('أ', 'ا')
-      .replaceAll('إ', 'ا')
-      .replaceAll('آ', 'ا')
-      .replaceAll('ى', 'ي')
-      .replaceAll(RegExp(r'\s+'), ' ');
+  bool _isHeader(String line) {
+    final value = ArabicTextNormalizer.normalize(line);
+    return ['اسم العميل', 'العميل', 'الرصيد', 'name,phone', 'customer,phone']
+        .any((v) => value.startsWith(ArabicTextNormalizer.normalize(v)));
+  }
 }
