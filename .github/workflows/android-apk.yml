@@ -20,6 +20,8 @@ jobs:
           cache: true
       - name: Generate Android platform
         run: flutter create . --platforms=android --project-name advanced_assistant
+      - name: Enable Android core library desugaring
+        run: python3 .github/scripts/enable_android_desugaring.py
       - name: Restore app icon
         run: base64 --decode assets/app_icon.jpg.base64 > assets/app_icon.jpg
       - run: flutter pub get
