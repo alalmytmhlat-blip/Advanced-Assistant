@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 /// Writes a small, standards-compliant, text-based PDF fixture using PDF 1.4.
 Future<List<int>> buildSyntheticPdf(List<String> lines) async {
@@ -38,3 +39,50 @@ String _escapePdfString(String value) => value
     .replaceAll('\\', '\\\\')
     .replaceAll('(', '\\(')
     .replaceAll(')', '\\)');
+
+
+/// Builds a valid PDF containing a raster image and no text layer.
+Future<List<int>> buildSyntheticImageOnlyPdf() async {
+  final imageBytes = ZLibCodec().encode([255, 255, 255]);
+  final imageStream = <int>[
+    ...ascii.encode(
+      '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 '
+      '/ColorSpace /DeviceRGB /BitsPerComponent 8 '
+      '/Filter /FlateDecode /Length ${imageBytes.length} >>\\nstream\\n',
+    ),
+    ...imageBytes,
+    ...ascii.encode('\\nendstream'),
+  ];
+  final contentStream = 'q 100 0 0 100 50 600 cm /Im1 Do Q';
+  final contentBytes = ascii.encode(contentStream);
+  final objects = <List<int>>[
+    ascii.encode('<< /Type /Catalog /Pages 2 0 R >>'),
+    ascii.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
+    ascii.encode(
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] '
+      '/Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>',
+    ),
+    imageStream,
+    ascii.encode('<< /Length ${contentBytes.length} >>\\nstream\\n$contentStream\\nendstream'),
+  ];
+
+  final output = BytesBuilder();
+  output.add(ascii.encode('%PDF-1.4\\n'));
+  final offsets = <int>[0];
+  for (var i = 0; i < objects.length; i++) {
+    offsets.add(output.length);
+    output.add(ascii.encode('${i + 1} 0 obj\\n'));
+    output.add(objects[i]);
+    output.add(ascii.encode('\\nendobj\\n'));
+  }
+  final xrefOffset = output.length;
+  final xref = StringBuffer('xref\\n0 ${objects.length + 1}\\n');
+  xref.write('0000000000 65535 f \\n');
+  for (final offset in offsets.skip(1)) {
+    xref.write('${offset.toString().padLeft(10, '0')} 00000 n \\n');
+  }
+  xref.write('trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\n');
+  xref.write('startxref\\n$xrefOffset\\n%%EOF');
+  output.add(ascii.encode(xref.toString()));
+  return output.takeBytes();
+}
