@@ -56,7 +56,7 @@ class PdfDuplicateDetector {
 
       var exact = exactIndex != null;
       var possible = false;
-      var best = exact && exactIndex < entries.length
+      var best = exactIndex != null && exactIndex < entries.length
           ? _similarity(nameKey, entries[exactIndex].name)
           : 0.0;
       String? reason;
