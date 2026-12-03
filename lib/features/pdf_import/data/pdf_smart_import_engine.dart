@@ -121,8 +121,18 @@ class ArabicTextNormalizer {
     final value = input.trim().replaceAll(RegExp(r'\s+'), '').toUpperCase();
     const codes = {'YER', 'SAR', 'USD', 'EUR', 'AED', 'OMR', 'KWD', 'BHD', 'QAR', 'EGP', 'JOD', 'GBP', 'TRY', 'INR', 'PKR', 'CNY', 'JPY', 'CHF', 'CAD', 'AUD'};
     if (codes.contains(value)) return value;
-    final reversed = String.fromCharCodes(value.runes.toList().reversed);
-    return codes.contains(reversed) ? reversed : value;
+    final reversedCode = String.fromCharCodes(value.runes.toList().reversed);
+    if (codes.contains(reversedCode)) return reversedCode;
+
+    // PDFium can flatten spaces or reverse glyph order in Arabic currency cells.
+    // Canonicalize the common Yemeni-riyal label without changing other text.
+    final arabic = normalize(input).replaceAll(' ', '');
+    const yemeniRiyal = 'رياليمني';
+    final reversedArabic = String.fromCharCodes(arabic.runes.toList().reversed);
+    if (arabic == yemeniRiyal || reversedArabic == yemeniRiyal) {
+      return 'ريال يمني';
+    }
+    return normalize(input);
   }
 
   static String compactName(String input) => normalize(input)
