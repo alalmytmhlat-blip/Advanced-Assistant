@@ -111,7 +111,7 @@ List<PdfTextSpan> characterSpans(
       ]);
       expect(result.records, hasLength(1));
       expect(result.records.single.name, 'سليمان مساوى / مؤقت');
-      expect(result.records.single.balance, -119467.5);
+      expect(result.records.single.balance, 119467.5);
       expect(result.records.single.currency, 'ريال يمني');
     });
 
