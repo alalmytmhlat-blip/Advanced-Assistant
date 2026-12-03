@@ -10,6 +10,7 @@ class PdfTextSpan {
   final double top;
   final double right;
   final double bottom;
+  final bool isCharacter;
   double get centerY => (top + bottom) / 2;
   double get height => (top - bottom).abs();
 }
@@ -135,11 +136,16 @@ class PdfSmartImportEngine {
         final cells = line.cells.map(ArabicTextNormalizer.normalize).toList();
         final n = _findHeader(cells, _nameHeaders);
         final b = _findHeader(cells, _balanceHeaders);
-        if (n >= 0 || b >= 0) {
+        final debit = _findHeader(cells, _debitHeaders);
+        final credit = _findHeader(cells, _creditHeaders);
+        if (n >= 0 || b >= 0 || debit >= 0 || credit >= 0) {
           header = cells;
           nameIndex = n;
           phoneIndex = _findHeader(cells, _phoneHeaders);
           balanceIndex = b;
+          debitIndex = debit;
+          creditIndex = credit;
+          currencyIndex = _findHeader(cells, _currencyHeaders);
           addressIndex = _findHeader(cells, _addressHeaders);
           break;
         }
@@ -261,6 +267,9 @@ class PdfSmartImportEngine {
     int nameIndex,
     int phoneIndex,
     int balanceIndex,
+    int debitIndex,
+    int creditIndex,
+    int currencyIndex,
     int addressIndex,
   ) {
     final numeric = <int, double>{};
@@ -292,7 +301,7 @@ class PdfSmartImportEngine {
 
     var phone = '';
     if (phoneIndex >= 0 && phoneIndex < cells.length) phone = _phone(cells[phoneIndex]);
-    if (phone.isEmpty) {
+    if (phone.isEmpty && phoneIndex >= 0) {
       for (final cell in cells) {
         final candidate = _phone(cell);
         if (candidate.isNotEmpty) { phone = candidate; break; }
@@ -310,18 +319,22 @@ class PdfSmartImportEngine {
         }
       }
     }
-    final hasHeaderMapping = nameIndex >= 0 && balanceIndex >= 0;
+    final hasHeaderMapping = nameIndex >= 0 &&
+        (balanceIndex >= 0 || (debitIndex >= 0 && creditIndex >= 0));
     final confidence = hasHeaderMapping ? .94 : (phone.isNotEmpty ? .72 : .58);
     final warnings = <String>[];
     if (!hasHeaderMapping) warnings.add('لم يتم العثور على صف عناوين واضح؛ راجع ربط الاسم والرصيد.');
-    if (phone.isEmpty) warnings.add('رقم الهاتف غير موجود أو غير واضح.');
+    if (phoneIndex >= 0 && phone.isEmpty) warnings.add('رقم الهاتف غير موجود أو غير واضح.');
     return PdfImportRecord(
       name: name,
       phone: phone,
       address: address,
-      balance: numeric[actualBalanceIndex]!,
+      balance: signedBalance,
       pageNumber: page,
       confidence: confidence,
+      currency: currencyIndex >= 0 && currencyIndex < cells.length
+          ? cells[currencyIndex]
+          : cells.firstWhere((cell) => ArabicTextNormalizer.normalize(cell).contains('ريال'), orElse: () => ''),
       warnings: warnings,
     );
   }
