@@ -168,13 +168,21 @@ class CustomerRepository {
   }
 
   void _validateDraft(CustomerDraft draft, String name) {
-    if (name.isEmpty) throw const CustomerValidationException('اسم العميل مطلوب');
-    if (name.length > 200) throw const CustomerValidationException('اسم العميل طويل جداً');
-    if (!{'active', 'inactive'}.contains(draft.status)) throw const CustomerValidationException('حالة العميل غير صحيحة');
+    if (name.isEmpty) {
+      throw const CustomerValidationException('اسم العميل مطلوب');
+    }
+    if (name.length > 200) {
+      throw const CustomerValidationException('اسم العميل طويل جداً');
+    }
+    if (!{'active', 'inactive'}.contains(draft.status)) {
+      throw const CustomerValidationException('حالة العميل غير صحيحة');
+    }
   }
 
   Future<void> _validateAssignee(String? userId) async {
-    if (userId == null) return;
+    if (userId == null) {
+      return;
+    }
     final rows = await database.query('app_users', columns: ['role'], where: 'id = ? AND is_active = 1', whereArgs: [userId], limit: 1);
     if (rows.isEmpty || !{'employee', 'debt_collector'}.contains(rows.single['role'])) {
       throw const CustomerValidationException('المسؤول المحدد غير موجود أو ليس موظفاً نشطاً');
