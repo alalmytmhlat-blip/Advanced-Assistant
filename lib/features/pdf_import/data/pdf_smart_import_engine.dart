@@ -382,7 +382,7 @@ class PdfSmartImportEngine {
 
   bool _arabicRunSequenceIsReversed(List<PdfTextSpan> spans) {
     final arabic = spans
-        .where((span) => RegExp(r'[\\u0600-\\u06FF]').hasMatch(span.text))
+        .where((span) => RegExp(r'[\u0600-\u06FF]').hasMatch(span.text))
         .toList();
     if (arabic.length < 2) return false;
     // Sequence indices follow PDFium's extraction order. Arabic logical order
