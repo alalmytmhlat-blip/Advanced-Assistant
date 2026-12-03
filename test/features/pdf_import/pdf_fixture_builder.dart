@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Writes a small, standards-compliant, text-based PDF fixture using PDF 1.4.
 Future<List<int>> buildSyntheticPdf(List<String> lines) async {
