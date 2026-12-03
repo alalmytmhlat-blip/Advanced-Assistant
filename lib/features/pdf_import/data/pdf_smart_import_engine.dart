@@ -11,6 +11,7 @@ class PdfTextSpan {
     required this.right,
     required this.bottom,
     this.isCharacter = false,
+    this.sequenceIndex = -1,
   });
 
   final String text;
@@ -19,6 +20,7 @@ class PdfTextSpan {
   final double right;
   final double bottom;
   final bool isCharacter;
+  final int sequenceIndex;
 
   double get centerY => (top + bottom) / 2;
   double get height => (top - bottom).abs();
@@ -301,11 +303,18 @@ class PdfSmartImportEngine {
         final isArabic = run.any(
           (span) => RegExp(r'[\u0600-\u06FF]').hasMatch(span.text),
         );
-        run.sort(
-          isArabic
-              ? (a, b) => b.right.compareTo(a.right)
-              : (a, b) => a.left.compareTo(b.left),
-        );
+        if (run.every((span) => span.isCharacter) &&
+            run.any((span) => span.sequenceIndex >= 0)) {
+          // PDFium's charRects are indexed exactly like fullText.codeUnits.
+          // Keep that logical reading order inside each spatially detected cell.
+          run.sort((a, b) => a.sequenceIndex.compareTo(b.sequenceIndex));
+        } else {
+          run.sort(
+            isArabic
+                ? (a, b) => b.right.compareTo(a.right)
+                : (a, b) => a.left.compareTo(b.left),
+          );
+        }
         final value = run.every((span) => span.isCharacter)
             ? run.map((span) => span.text).join()
             : run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' ');
