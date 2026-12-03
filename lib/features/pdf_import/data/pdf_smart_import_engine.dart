@@ -162,7 +162,7 @@ class ArabicTextNormalizer {
     }
 
     value = value
-        .replaceAll(RegExp(r'[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FFa-zA-Z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FFa-zA-Z0-9/\s]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     return value;
