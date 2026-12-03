@@ -107,10 +107,8 @@ class _CustomerBalancePageState extends State<CustomerBalancePage> {
                     if (value == null || value.trim().isEmpty) {
                       return 'أدخل الرصيد الجديد';
                     }
-                    if (value.trim().length > 120 ||
-                        !RegExp(r'^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$')
-                            .hasMatch(value.trim())) {
-                      return 'أدخل قيمة رقمية صحيحة';
+                    if (!BalanceAmount.isValid(value)) {
+                      return 'أدخل رصيداً رقمياً صحيحاً';
                     }
                     return null;
                   },
