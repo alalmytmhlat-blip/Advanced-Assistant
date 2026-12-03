@@ -49,6 +49,24 @@ void main() {
       expect(result.records.single.confidence, greaterThan(.9));
     });
 
+    test('keeps RTL word order inside a name cell while mapping columns', () {
+      final page = const PdfPageSnapshot(
+        pageNumber: 1,
+        text: '',
+        spans: [
+          PdfTextSpan(text: 'الرصيد', left: 20, top: 750, right: 62, bottom: 738),
+          PdfTextSpan(text: 'الهاتف', left: 160, top: 750, right: 200, bottom: 738),
+          PdfTextSpan(text: 'اسم العميل', left: 300, top: 750, right: 370, bottom: 738),
+          PdfTextSpan(text: '-١٢٥٬٠٠٠', left: 20, top: 728, right: 70, bottom: 716),
+          PdfTextSpan(text: '٧٧٧١٢٣٤٥٦', left: 160, top: 728, right: 220, bottom: 716),
+          PdfTextSpan(text: 'أحمد', left: 300, top: 728, right: 330, bottom: 716),
+          PdfTextSpan(text: 'محمد', left: 338, top: 728, right: 370, bottom: 716),
+        ],
+      );
+      final result = engine.parse([page]);
+      expect(result.records.single.name, 'محمد أحمد');
+    });
+
     test('redetects a different column order on a later page', () {
       final first = const PdfPageSnapshot(pageNumber: 1, text: '''
 اسم العميل | الهاتف | الرصيد
