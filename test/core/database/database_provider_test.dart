@@ -83,8 +83,8 @@ void main() {
     await provider.close();
   });
 
-  for (final oldVersion in [1, 2, 3]) {
-    test('upgrades database V$oldVersion to V4 without losing records', () async {
+  for (final oldVersion in [1, 2, 3, 4]) {
+    test('upgrades database V$oldVersion to V5 without losing records', () async {
       final directory = await Directory.systemTemp.createTemp('assistant-migration-');
       final path = p.join(directory.path, 'legacy.db');
       final legacy = await databaseFactory.openDatabase(
@@ -96,6 +96,7 @@ void main() {
               ...DatabaseSchema.createStatements,
               if (oldVersion >= 2) ...DatabaseSchema.migrationV2Statements,
               if (oldVersion >= 3) ...DatabaseSchema.migrationV3Statements,
+              if (oldVersion >= 4) ...DatabaseSchema.migrationV4Statements,
             ];
             final batch = db.batch();
             for (final statement in statements) {
@@ -144,7 +145,7 @@ void main() {
       );
       final customerRows = await upgraded.query(
         'customers',
-        columns: ['current_balance'],
+        columns: ['current_balance', 'currency'],
         where: 'id = ?',
         whereArgs: ['legacy-customer'],
       );
@@ -153,11 +154,12 @@ void main() {
       );
       expect(userCount.single['n'], 1);
       expect(customerRows.single['current_balance'], '-87.50');
+      expect(customerRows.single['currency'], 'YER');
       expect(newTables, hasLength(2));
       expect(await upgraded.getVersion(), DatabaseSchema.version);
       final customerColumns = await upgraded.rawQuery('PRAGMA table_info(customers)');
       final columnNames = customerColumns.map((row) => row['name']).whereType<String>().toSet();
-      expect(columnNames, containsAll(['region', 'assigned_user_id', 'status', 'import_source']));
+      expect(columnNames, containsAll(['region', 'assigned_user_id', 'status', 'import_source', 'currency']));
       final migratedMetadata = await upgraded.query('customers', where: 'id = ?', whereArgs: ['legacy-customer']);
       expect(migratedMetadata.single['status'], 'active');
       expect(migratedMetadata.single['region'], isNull);
