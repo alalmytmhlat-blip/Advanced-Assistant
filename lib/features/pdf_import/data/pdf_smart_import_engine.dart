@@ -173,6 +173,7 @@ class PdfSmartImportEngine {
       processed++;
       var header = <String>[];
       var headerLineIndex = -1;
+      var headerReverseArabicCells = false;
       var nameIndex = -1;
       var phoneIndex = -1;
       var balanceIndex = -1;
@@ -191,6 +192,7 @@ class PdfSmartImportEngine {
         if (n >= 0 && (b >= 0 || debit >= 0 || credit >= 0)) {
           header = cells;
           headerLineIndex = lineIndex;
+          headerReverseArabicCells = line.reverseArabicCells;
           nameIndex = n;
           phoneIndex = _findHeader(cells, _phoneHeaders);
           balanceIndex = b;
@@ -204,7 +206,8 @@ class PdfSmartImportEngine {
 
       final dataLines = headerLineIndex >= 0 ? lines.skip(headerLineIndex + 1) : lines;
       final reverseArabicWords = header.isNotEmpty &&
-          (_headerIsReversed(header, _nameHeaders) ||
+          (headerReverseArabicCells ||
+              _headerIsReversed(header, _nameHeaders) ||
               _headerIsReversed(header, _debitHeaders) ||
               _headerIsReversed(header, _creditHeaders) ||
               _headerIsReversed(header, _currencyHeaders));
@@ -295,8 +298,10 @@ class PdfSmartImportEngine {
             : rawLine.contains(';')
                 ? ';'
                 : '\\t';
+        final reverseArabicCells = _delimitedArabicSequenceIsReversed(ordered, delimiter);
         return _LayoutLine(
           rawLine.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
+          reverseArabicCells: reverseArabicCells,
         );
       }
       if (group.length == 1 && RegExp(r'[|;\t]').hasMatch(group.single.text)) {
@@ -329,6 +334,7 @@ class PdfSmartImportEngine {
       }
 
       final cells = <String>[];
+      var reverseArabicCells = false;
       for (final run in runs) {
         final isArabic = run.any(
           (span) => RegExp(r'[\u0600-\u06FF]').hasMatch(span.text),
@@ -336,8 +342,8 @@ class PdfSmartImportEngine {
         if (run.every((span) => span.isCharacter) &&
             run.any((span) => span.sequenceIndex >= 0)) {
           // PDFium's charRects are indexed exactly like fullText.codeUnits.
-          // Keep that logical reading order inside each spatially detected cell.
           run.sort((a, b) => a.sequenceIndex.compareTo(b.sequenceIndex));
+          reverseArabicCells = reverseArabicCells || _arabicRunSequenceIsReversed(run);
         } else {
           run.sort(
             isArabic
@@ -350,8 +356,39 @@ class PdfSmartImportEngine {
             : run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' ');
         cells.add(value.trim());
       }
-      return _LayoutLine(cells.where((e) => e.isNotEmpty).toList());
+      return _LayoutLine(
+        cells.where((e) => e.isNotEmpty).toList(),
+        reverseArabicCells: reverseArabicCells,
+      );
     }).where((line) => line.cells.isNotEmpty).toList();
+  }
+
+  bool _delimitedArabicSequenceIsReversed(
+    List<PdfTextSpan> ordered,
+    String delimiter,
+  ) {
+    var current = <PdfTextSpan>[];
+    var reversed = false;
+    for (final span in ordered) {
+      if (span.text == delimiter) {
+        reversed = reversed || _arabicRunSequenceIsReversed(current);
+        current = <PdfTextSpan>[];
+      } else {
+        current.add(span);
+      }
+    }
+    return reversed || _arabicRunSequenceIsReversed(current);
+  }
+
+  bool _arabicRunSequenceIsReversed(List<PdfTextSpan> spans) {
+    final arabic = spans
+        .where((span) => RegExp(r'[\\u0600-\\u06FF]').hasMatch(span.text))
+        .toList();
+    if (arabic.length < 2) return false;
+    // Sequence indices follow PDFium's extraction order. Arabic logical order
+    // normally advances from right to left; left-to-right geometry signals
+    // that this cell was emitted in visual/reversed order.
+    return arabic.first.left < arabic.last.left;
   }
 
   bool _headerIsReversed(List<String> cells, List<String> aliases) {
@@ -528,6 +565,7 @@ class PdfSmartImportEngine {
 }
 
 class _LayoutLine {
-  const _LayoutLine(this.cells);
+  const _LayoutLine(this.cells, {this.reverseArabicCells = false});
   final List<String> cells;
+  final bool reverseArabicCells;
 }
