@@ -54,8 +54,8 @@ class PdfImportRecord {
   final String phone;
   final String address;
 
-  /// Signed balance: "عليك" minus "لك".
-  /// Positive means the customer owes the shop; negative means the shop owes the customer.
+  /// Signed balance follows the app contract: "لك" minus "عليك".
+  /// Negative means the customer owes the shop; positive means the customer has credit.
   final num balance;
   final String currency;
   final int pageNumber;
@@ -377,13 +377,13 @@ class PdfSmartImportEngine {
     double? signedBalance;
 
     if (hasSplitBalance) {
-      signedBalance = (debitAmount ?? 0) - (creditAmount ?? 0);
+      signedBalance = (creditAmount ?? 0) - (debitAmount ?? 0);
     } else if (actualBalanceIndex >= 0 && actualBalanceIndex < cells.length) {
       signedBalance = amountAt(actualBalanceIndex);
     } else if (debitIndex >= 0 && amountAt(debitIndex) != null) {
-      signedBalance = amountAt(debitIndex);
+      signedBalance = -amountAt(debitIndex)!;
     } else if (creditIndex >= 0 && amountAt(creditIndex) != null) {
-      signedBalance = -amountAt(creditIndex)!;
+      signedBalance = amountAt(creditIndex)!;
     } else {
       final numeric = <int, double>{};
       for (var i = 0; i < cells.length; i++) {
