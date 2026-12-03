@@ -33,6 +33,9 @@ void main() {
     );
     expect(await auth.hasAnyUser(), isTrue);
     expect(id, isNotEmpty);
+    final creationAudit = await db.query('audit_events', where: 'action = ?', whereArgs: ['user.initial_manager.create']);
+    expect(creationAudit, hasLength(1));
+    expect(creationAudit.single['entity_id'], id);
     await expectLater(
       auth.createInitialManager(
         username: 'second', displayName: 'مدير آخر', password: 'Strong-password-456',
