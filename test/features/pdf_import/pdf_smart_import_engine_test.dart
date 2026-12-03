@@ -245,6 +245,35 @@ List<PdfTextSpan> characterSpans(
     });
   });
 
+  test('recognizes an actual image-only PDF as OCR-required, not empty data', () async {
+    final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-image-plugin-');
+    final directory = await Directory.systemTemp.createTemp('pdfrx-image-fixture-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => pluginDirectory.path,
+    );
+    try {
+      final file = File('${directory.path}/image_only.pdf');
+      await file.writeAsBytes(await buildSyntheticImageOnlyPdf());
+      final extracted = await UniversalFileExtractor().extract(file);
+      expect(extracted.format, 'PDF');
+      expect(extracted.pageCount, 1);
+      final result = const PdfSmartImportEngine().parse(extracted.pdfPages);
+      expect(result.records, isEmpty);
+      expect(result.ocrRequiredPages, [1]);
+      expect(result.requiresOcr, isTrue);
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+      await directory.delete(recursive: true);
+      await pluginDirectory.delete(recursive: true);
+    }
+  });
+
   test('creates and extracts an actual synthetic PDF file', () async {
     final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-plugin-');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
