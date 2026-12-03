@@ -28,7 +28,7 @@ void main() {
     const engine = PdfSmartImportEngine();
 
     test('maps Arabic columns by their page coordinates, not text order', () {
-      final page = PdfPageSnapshot(
+      final page = const PdfPageSnapshot(
         pageNumber: 1,
         text: '',
         spans: const [
@@ -50,11 +50,11 @@ void main() {
     });
 
     test('redetects a different column order on a later page', () {
-      final first = PdfPageSnapshot(pageNumber: 1, text: '''
+      final first = const PdfPageSnapshot(pageNumber: 1, text: '''
 اسم العميل | الهاتف | الرصيد
 أحمد محمد | 777123456 | -125000
 ''');
-      final second = PdfPageSnapshot(pageNumber: 2, text: '''
+      final second = const PdfPageSnapshot(pageNumber: 2, text: '''
 الرصيد | اسم العميل | الهاتف
 2500 | سالم علي | 777222333
 ''');
