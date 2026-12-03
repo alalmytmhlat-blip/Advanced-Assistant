@@ -104,7 +104,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
     final preview = _preview;
     if (preview == null) return;
     final rows = preview.rows.map((row) => row.copyWith(
-      selected: selected && !row.isDuplicate && !row.possibleDuplicate && row.confidence >= .82,
+      selected: selected,
     )).toList();
     setState(() => _preview = PdfImportPreview(
       kind: preview.kind,
@@ -223,38 +223,32 @@ class _PdfImportPageState extends State<PdfImportPage> {
                 .map((line) => ListTile(dense: true, title: Text(line)))
                 .toList(),
           ),
-        Row(
-          children: [
-            TextButton(
-              onPressed: () => _toggleAll(true),
-              child: const Text('تحديد السجلات عالية الثقة'),
-            ),
-            TextButton(
-              onPressed: () => _toggleAll(false),
-              child: const Text('إلغاء التحديد'),
-            ),
-          ],
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(children: [
+              Expanded(child: Text('تم تحديد ${preview.selectedCount} من ${preview.rows.length} سجل', style: const TextStyle(fontWeight: FontWeight.w700))),
+              TextButton.icon(onPressed: () => _toggleAll(true), icon: const Icon(Icons.select_all), label: const Text('تحديد الجميع')),
+              TextButton(onPressed: () => _toggleAll(false), child: const Text('إلغاء')),
+            ]),
+          ),
         ),
       ],
     ];
-    final afterRows = preview == null
-        ? <Widget>[]
-        : <Widget>[
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: _working || preview.selectedCount == 0 ? null : _commit,
-              icon: const Icon(Icons.check),
-              label: Text('اعتماد ${preview.selectedCount} سجل وحفظه'),
-            ),
-          ];
+    final afterRows = <Widget>[];
     final rowCount = preview?.rows.length ?? 0;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('استيراد البيانات والملفات')),
+        appBar: AppBar(
+          title: const Text('استيراد البيانات'),
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          surfaceTintColor: Colors.transparent,
+          titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface),
+        ),
         body: ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
           itemCount: beforeRows.length + rowCount + afterRows.length,
           itemBuilder: (context, index) {
             if (index < beforeRows.length) return beforeRows[index];
@@ -273,8 +267,15 @@ class _PdfImportPageState extends State<PdfImportPage> {
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('معاينة الاستيراد', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Text('معاينة الاستيراد', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+          FilledButton.icon(
+            onPressed: _working || preview.selectedCount == 0 ? null : _commit,
+            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+            label: const Text('متابعة'),
+          ),
+        ]),
+        const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           _metric('الصفحات', '${preview.pageCount}'),
           _metric('تمت معالجتها', '${preview.processedPageCount}'),
