@@ -148,7 +148,7 @@ class ArabicTextNormalizer {
     if (match != null) {
       final suffix = value.substring(match.end);
       final arabicSuffix = suffix
-          .replaceAll(RegExp(r'[^\\u0600-\\u06FF]'), '');
+          .replaceAll(RegExp(r'[^\u0600-\u06FF]'), '');
       final compactSuffix = arabicSuffix;
       final looksLikeYemeniCurrency =
           (compactSuffix.contains('ريال') ||
