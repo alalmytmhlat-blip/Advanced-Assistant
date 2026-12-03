@@ -131,6 +131,22 @@ List<PdfTextSpan> _characterSpans(
       expect(result.records[1].balance, 2500);
     });
 
+    test('does not parse numeric address or masthead text as customers', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(
+          pageNumber: 1,
+          text: '''
+اسم المتجر | كيلو | 38 | طريق رئيسي
+العملة | لك | عليك | الاسم
+ريال يمني | 0 | 500 | أحمد سالم
+''',
+        ),
+      ]);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'أحمد سالم');
+      expect(result.records.single.balance, 500);
+    });
+
     test('maps separate عليك and لك columns to a signed net balance', () {
       final result = engine.parse([
         const PdfPageSnapshot(
