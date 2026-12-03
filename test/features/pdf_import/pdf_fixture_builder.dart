@@ -96,12 +96,12 @@ Future<List<int>> buildSyntheticArabicPdf(List<String> lines) async {
       '/FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 800 '
       '/Descent -200 /CapHeight 700 /StemV 80 >>',
     ),
-    ascii.encode('<< /Length ${cmapBytes.length} >>\nstream\n')
-      ..addAll(cmapBytes)
-      ..addAll(ascii.encode('\nendstream')),
-    ascii.encode('<< /Length ${contentBytes.length} >>\nstream\n')
-      ..addAll(contentBytes)
-      ..addAll(ascii.encode('\nendstream')),
+    [...ascii.encode('<< /Length ${cmapBytes.length} >>\nstream\n'),
+      ...cmapBytes,
+      ...ascii.encode('\nendstream')],
+    [...ascii.encode('<< /Length ${contentBytes.length} >>\nstream\n'),
+      ...contentBytes,
+      ...ascii.encode('\nendstream')],
   ];
 
   final output = BytesBuilder();
