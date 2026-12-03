@@ -67,15 +67,20 @@ Future<List<int>> buildSyntheticImageOnlyPdf() async {
   ];
 
   final output = BytesBuilder();
-  output.add(ascii.encode('%PDF-1.4\\n'));
+  var outputLength = 0;
+  void append(List<int> bytes) {
+    output.add(bytes);
+    outputLength += bytes.length;
+  }
+  append(ascii.encode('%PDF-1.4\\n'));
   final offsets = <int>[0];
   for (var i = 0; i < objects.length; i++) {
-    offsets.add(output.length);
-    output.add(ascii.encode('${i + 1} 0 obj\\n'));
-    output.add(objects[i]);
-    output.add(ascii.encode('\\nendobj\\n'));
+    offsets.add(outputLength);
+    append(ascii.encode('${i + 1} 0 obj\\n'));
+    append(objects[i]);
+    append(ascii.encode('\\nendobj\\n'));
   }
-  final xrefOffset = output.length;
+  final xrefOffset = outputLength;
   final xref = StringBuffer('xref\\n0 ${objects.length + 1}\\n');
   xref.write('0000000000 65535 f \\n');
   for (final offset in offsets.skip(1)) {
@@ -83,6 +88,6 @@ Future<List<int>> buildSyntheticImageOnlyPdf() async {
   }
   xref.write('trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\n');
   xref.write('startxref\\n$xrefOffset\\n%%EOF');
-  output.add(ascii.encode(xref.toString()));
+  append(ascii.encode(xref.toString()));
   return output.takeBytes();
 }
