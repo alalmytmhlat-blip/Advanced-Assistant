@@ -115,6 +115,34 @@ List<PdfTextSpan> characterSpans(
       expect(result.records.single.currency, 'ريال يمني');
     });
 
+    test('recognizes the real ledger header الحساب | الرصيد | العملة and YER rows', () {
+      final page = const PdfPageSnapshot(
+        pageNumber: 1,
+        text: '',
+        spans: [
+          // Left-to-right page geometry: currency, balance, account.
+          PdfTextSpan(text: 'العملة', left: 20, top: 750, right: 70, bottom: 738),
+          PdfTextSpan(text: 'الرصيد', left: 240, top: 750, right: 290, bottom: 738),
+          PdfTextSpan(text: 'الحساب', left: 500, top: 750, right: 560, bottom: 738),
+          PdfTextSpan(text: 'YER', left: 20, top: 728, right: 55, bottom: 716),
+          PdfTextSpan(text: '200.00', left: 240, top: 728, right: 290, bottom: 716),
+          PdfTextSpan(text: 'أحمد علي - ريال يمني', left: 430, top: 728, right: 560, bottom: 716),
+          PdfTextSpan(text: 'YER', left: 20, top: 706, right: 55, bottom: 694),
+          PdfTextSpan(text: '-40.00', left: 240, top: 706, right: 290, bottom: 694),
+          PdfTextSpan(text: 'محمد صالح - ريال يمني', left: 430, top: 706, right: 560, bottom: 694),
+        ],
+      );
+      final result = engine.parse([page]);
+      expect(result.records, hasLength(2));
+      expect(result.records[0].name, 'أحمد علي');
+      expect(result.records[0].balance, 200);
+      expect(result.records[0].currency, 'YER');
+      expect(result.records[1].name, 'محمد صالح');
+      expect(result.records[1].balance, -40);
+      expect(result.records[1].currency, 'YER');
+      expect(result.records.every((row) => row.confidence > .9), isTrue);
+    });
+
     test('redetects a different column order on a later page', () {
       final first = const PdfPageSnapshot(pageNumber: 1, text: '''
 اسم العميل | الهاتف | الرصيد
