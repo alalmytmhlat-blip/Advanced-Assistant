@@ -249,7 +249,9 @@ class _PdfImportPageState extends State<PdfImportPage> {
         : const ['اسم الصنف', 'الكود', 'المقاس', 'الكمية', 'الوحدة', 'حد التنبيه', 'الفئة'];
     final color = row.isDuplicate
         ? Theme.of(context).colorScheme.errorContainer
-        : row.confidence >= .82
+        : row.possibleDuplicate
+            ? Theme.of(context).colorScheme.tertiaryContainer
+            : row.confidence >= .82
             ? Theme.of(context).colorScheme.surfaceContainerHighest
             : Theme.of(context).colorScheme.tertiaryContainer;
     return Card(
@@ -257,7 +259,9 @@ class _PdfImportPageState extends State<PdfImportPage> {
       child: ExpansionTile(
         leading: row.isDuplicate
             ? const Icon(Icons.content_copy)
-            : Icon(row.confidence >= .82 ? Icons.verified_outlined : Icons.rate_review_outlined),
+            : row.possibleDuplicate
+                ? const Icon(Icons.find_in_page_outlined)
+                : Icon(row.confidence >= .82 ? Icons.verified_outlined : Icons.rate_review_outlined),
         title: Text(row.values.first.isEmpty ? 'سجل بلا اسم' : row.values.first),
         subtitle: Text(
           'صفحة ${row.pageNumber} • ثقة ${(row.confidence * 100).round()}%'
