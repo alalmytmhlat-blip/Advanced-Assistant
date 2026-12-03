@@ -104,6 +104,20 @@ void main() {
       expect(result.records[1].balance, 90140);
     });
 
+    test('does not import page footer totals as a customer', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(
+          pageNumber: 55,
+          text: '''
+العملة | لك | عليك | الاسم
+ريال يمني | 1,326,551.0 | 6,327,299 | إجمالي العمليات
+ريال يمني | 5,000,747.933 | | الإجمالي - عليك
+''',
+        ),
+      ]);
+      expect(result.records, isEmpty);
+    });
+
     test('does not invent records for image-only pages', () {
       final result = engine.parse([
         const PdfPageSnapshot(pageNumber: 1, text: ''),
