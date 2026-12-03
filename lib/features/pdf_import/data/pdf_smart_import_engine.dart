@@ -117,7 +117,7 @@ class ArabicTextNormalizer {
   }
 
   static String normalizeCurrency(String input) {
-    final value = input.trim().replaceAll(RegExp(r'\\s+'), '').toUpperCase();
+    final value = input.trim().replaceAll(RegExp(r'\s+'), '').toUpperCase();
     const codes = {'YER', 'SAR', 'USD', 'EUR', 'AED', 'OMR', 'KWD', 'BHD', 'QAR', 'EGP', 'JOD', 'GBP', 'TRY', 'INR', 'PKR', 'CNY', 'JPY', 'CHF', 'CAD', 'AUD'};
     if (codes.contains(value)) return value;
     final reversed = String.fromCharCodes(value.runes.toList().reversed);
