@@ -136,86 +136,123 @@ class _PdfImportPageState extends State<PdfImportPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('استيراد البيانات والملفات')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Card(child: Padding(
+  Widget build(BuildContext context) {
+    final preview = _preview;
+    final beforeRows = <Widget>[
+      const Card(
+        child: Padding(
           padding: EdgeInsets.all(14),
           child: Text(
-            'محرك PDF يقرأ النص وإحداثيات مقاطع النص لإعادة بناء الصفوف والأعمدة. '
-            'يتم اكتشاف ترتيب العناوين في كل صفحة على حدة. الملفات المصورة التي لا تحتوي نصاً '
-            'تظهر كصفحات تحتاج OCR ولا يتم اعتبارها فارغة أو مستوردة.',
+            'محرك PDF يقرأ النص وإحداثيات كل حرف لإعادة بناء الصفوف والأعمدة، '
+            'ويكتشف ترتيب العناوين في كل صفحة. الصفحات المصورة التي لا تحتوي نصاً '
+            'تظهر بوضوح كصفحات تحتاج OCR أو مراجعة صورة، ولا تُحتسب كسجلات مستوردة.',
           ),
-        )),
-        const SizedBox(height: 12),
-        SegmentedButton<PdfImportKind>(
-          segments: const [
-            ButtonSegment(value: PdfImportKind.customers, label: Text('العملاء')),
-            ButtonSegment(value: PdfImportKind.inventory, label: Text('الأصناف')),
-          ],
-          selected: {_kind},
-          onSelectionChanged: (value) => setState(() {
-            _kind = value.first;
-            _preview = null;
-            _fileName = null;
-            _message = null;
-          }),
         ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _working ? null : _pick,
-          icon: const Icon(Icons.file_open),
-          label: const Text('اختيار ملف للاستيراد'),
-        ),
-        if (_fileName != null) Padding(
+      ),
+      const SizedBox(height: 12),
+      SegmentedButton<PdfImportKind>(
+        segments: const [
+          ButtonSegment(value: PdfImportKind.customers, label: Text('العملاء')),
+          ButtonSegment(value: PdfImportKind.inventory, label: Text('الأصناف')),
+        ],
+        selected: {_kind},
+        onSelectionChanged: (value) => setState(() {
+          _kind = value.first;
+          _preview = null;
+          _fileName = null;
+          _message = null;
+        }),
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _working ? null : _pick,
+        icon: const Icon(Icons.file_open),
+        label: const Text('اختيار ملف للاستيراد'),
+      ),
+      if (_fileName != null)
+        Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text('الملف: $_fileName'),
         ),
-        if (_working) const Padding(
+      if (_working)
+        const Padding(
           padding: EdgeInsets.all(20),
           child: Center(child: CircularProgressIndicator()),
         ),
-        if (_message != null) Card(
-          child: Padding(padding: const EdgeInsets.all(14), child: Text(_message!)),
+      if (_message != null)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(_message!),
+          ),
         ),
-        if (_preview != null) ...[
-          const SizedBox(height: 12),
-          _summaryCard(_preview!),
-          if (_preview!.ocrRequiredPages.isNotEmpty) Card(
+      if (preview != null) ...[
+        const SizedBox(height: 12),
+        _summaryCard(preview),
+        if (preview.ocrRequiredPages.isNotEmpty)
+          Card(
             color: Theme.of(context).colorScheme.errorContainer,
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Text(
                 'تحتاج هذه الصفحات إلى OCR عربي أو مراجعة صورة الصفحة: '
-                '${_preview!.ocrRequiredPages.join('، ')}. '
+                '${preview.ocrRequiredPages.join('، ')}. '
                 'لم يتم احتسابها كبيانات مستوردة.',
               ),
             ),
           ),
-          if (_preview!.diagnostics.isNotEmpty) ExpansionTile(
+        if (preview.diagnostics.isNotEmpty)
+          ExpansionTile(
             title: const Text('تفاصيل الصفحات والملاحظات'),
-            children: _preview!.diagnostics.map((line) => ListTile(
-              dense: true,
-              title: Text(line),
-            )).toList(),
+            children: preview.diagnostics
+                .map((line) => ListTile(dense: true, title: Text(line)))
+                .toList(),
           ),
-          Row(children: [
-            TextButton(onPressed: () => _toggleAll(true), child: const Text('تحديد السجلات عالية الثقة')),
-            TextButton(onPressed: () => _toggleAll(false), child: const Text('إلغاء التحديد')),
-          ]),
-          ...List.generate(_preview!.rows.length, (index) => _recordCard(index, _preview!.rows[index])),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _working || _preview!.selectedCount == 0 ? null : _commit,
-            icon: const Icon(Icons.check),
-            label: Text('اعتماد ${_preview!.selectedCount} سجل وحفظه'),
-          ),
-        ],
-      ]),
-    ),
-  );
+        Row(
+          children: [
+            TextButton(
+              onPressed: () => _toggleAll(true),
+              child: const Text('تحديد السجلات عالية الثقة'),
+            ),
+            TextButton(
+              onPressed: () => _toggleAll(false),
+              child: const Text('إلغاء التحديد'),
+            ),
+          ],
+        ),
+      ],
+    ];
+    final afterRows = preview == null
+        ? <Widget>[]
+        : <Widget>[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: _working || preview.selectedCount == 0 ? null : _commit,
+              icon: const Icon(Icons.check),
+              label: Text('اعتماد ${preview.selectedCount} سجل وحفظه'),
+            ),
+          ];
+    final rowCount = preview?.rows.length ?? 0;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('استيراد البيانات والملفات')),
+        body: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: beforeRows.length + rowCount + afterRows.length,
+          itemBuilder: (context, index) {
+            if (index < beforeRows.length) return beforeRows[index];
+            final rowIndex = index - beforeRows.length;
+            if (rowIndex < rowCount) {
+              return _recordCard(rowIndex, preview!.rows[rowIndex]);
+            }
+            return afterRows[rowIndex - rowCount];
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _summaryCard(PdfImportPreview preview) => Card(
     child: Padding(
@@ -233,7 +270,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
           _metric('محدد للحفظ', '${preview.selectedCount}'),
         ]),
         const SizedBox(height: 8),
-        const Text('راجع الاسم والهاتف والعنوان والرصيد قبل الاعتماد. السالب يعني مبلغاً مستحقاً على العميل.'),
+        const Text('راجع الحقول قبل الاعتماد. الموجب يعني أن على العميل مبلغاً للمتجر، والسالب يعني أن للعميل مبلغاً على المتجر.'),
       ]),
     ),
   );
@@ -245,7 +282,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
 
   Widget _recordCard(int index, PdfImportRow row) {
     final labels = _preview!.kind == PdfImportKind.customers
-        ? const ['اسم العميل', 'الهاتف', 'العنوان', 'الرصيد (السالب = عليه)', 'العملة']
+        ? const ['اسم العميل', 'الهاتف', 'العنوان', 'الرصيد الصافي (عليك - لك)', 'العملة']
         : const ['اسم الصنف', 'الكود', 'المقاس', 'الكمية', 'الوحدة', 'حد التنبيه', 'الفئة'];
     final color = row.isDuplicate
         ? Theme.of(context).colorScheme.errorContainer
@@ -255,6 +292,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
             ? Theme.of(context).colorScheme.surfaceContainerHighest
             : Theme.of(context).colorScheme.tertiaryContainer;
     return Card(
+      key: ValueKey('pdf-record-$index'),
       color: color,
       child: ExpansionTile(
         leading: row.isDuplicate
