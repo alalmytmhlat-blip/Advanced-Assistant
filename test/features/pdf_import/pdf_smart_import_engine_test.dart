@@ -279,6 +279,40 @@ List<PdfTextSpan> characterSpans(
     }
   });
 
+  test('extracts net balances from actual Arabic PDF debit and credit columns', () async {
+    final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-ledger-plugin-');
+    final directory = await Directory.systemTemp.createTemp('pdfrx-ledger-fixture-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => pluginDirectory.path,
+    );
+    try {
+      final file = File('${directory.path}/arabic_ledger.pdf');
+      await file.writeAsBytes(await buildSyntheticArabicPdf([
+        'العملة | لك | عليك | الاسم',
+        'ريال يمني | 119,467.5 | 0 | سليمان سالم',
+        'ريال يمني | 0 | 90,140 | سالم علي',
+      ]));
+      final extracted = await UniversalFileExtractor().extract(file);
+      final result = const PdfSmartImportEngine().parse(extracted.pdfPages);
+      expect(result.records, hasLength(2));
+      expect(result.records[0].name, 'سليمان سالم');
+      expect(result.records[0].currency, 'ريال يمني');
+      expect(result.records[0].balance, 119467.5);
+      expect(result.records[1].name, 'سالم علي');
+      expect(result.records[1].balance, -90140);
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+      await directory.delete(recursive: true);
+      await pluginDirectory.delete(recursive: true);
+    }
+  });
+
   test('recognizes an actual image-only PDF as OCR-required, not empty data', () async {
     final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-image-plugin-');
     final directory = await Directory.systemTemp.createTemp('pdfrx-image-fixture-');
