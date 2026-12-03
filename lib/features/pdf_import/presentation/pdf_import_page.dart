@@ -280,7 +280,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
           ...List.generate(row.values.length, (field) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
             child: TextFormField(
-              key: ValueKey('pdf-row-$index-field-$field-${row.values[field]}'),
+              key: ValueKey('pdf-row-$index-field-$field'),
               initialValue: row.values[field],
               decoration: InputDecoration(labelText: field < labels.length ? labels[field] : 'حقل ${field + 1}'),
               textDirection: TextDirection.rtl,
