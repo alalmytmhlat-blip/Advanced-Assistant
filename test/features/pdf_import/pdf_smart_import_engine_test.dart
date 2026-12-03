@@ -9,6 +9,30 @@ import 'package:advanced_assistant/features/pdf_import/data/universal_file_extra
 import 'pdf_fixture_builder.dart';
 
 void main() {
+List<PdfTextSpan> _characterSpans(
+  String value, {
+  required double left,
+  required double top,
+  required int sequenceStart,
+  bool rtl = false,
+}) {
+  final characters = value.runes.map(String.fromCharCode).toList();
+  return List.generate(characters.length, (index) {
+    final x = rtl
+        ? left - index * 8.0
+        : left + index * 8.0;
+    return PdfTextSpan(
+      text: characters[index],
+      left: x,
+      top: top,
+      right: x + 7,
+      bottom: top - 12,
+      isCharacter: true,
+      sequenceIndex: sequenceStart + index,
+    );
+  });
+}
+
   group('ArabicTextNormalizer', () {
     test('normalizes Arabic and Persian digits without dropping minus sign', () {
       expect(ArabicTextNormalizer.digits('١٢٣٤٥٦٧٨٩٠'), '1234567890');
@@ -67,6 +91,26 @@ void main() {
       );
       final result = engine.parse([page]);
       expect(result.records.single.name, 'محمد أحمد');
+    });
+
+    test('reconstructs Arabic cells from per-character PDFium rectangles', () {
+      final spans = <PdfTextSpan>[
+        ..._characterSpans('العملة', left: 20, top: 750, sequenceStart: 0, rtl: true),
+        ..._characterSpans('لك', left: 150, top: 750, sequenceStart: 10, rtl: true),
+        ..._characterSpans('عليك', left: 260, top: 750, sequenceStart: 20, rtl: true),
+        ..._characterSpans('الاسم', left: 480, top: 750, sequenceStart: 30, rtl: true),
+        ..._characterSpans('ريال يمني', left: 20, top: 728, sequenceStart: 40, rtl: true),
+        ..._characterSpans('119,467.5', left: 120, top: 728, sequenceStart: 60),
+        ..._characterSpans('0', left: 260, top: 728, sequenceStart: 80),
+        ..._characterSpans('سليمان مساوى / مؤقت', left: 520, top: 728, sequenceStart: 90, rtl: true),
+      ];
+      final result = engine.parse([
+        PdfPageSnapshot(pageNumber: 1, text: '', spans: spans),
+      ]);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'سليمان مساوى / مؤقت');
+      expect(result.records.single.balance, -119467.5);
+      expect(result.records.single.currency, 'ريال يمني');
     });
 
     test('redetects a different column order on a later page', () {
