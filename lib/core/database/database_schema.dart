@@ -1,7 +1,7 @@
 /// Versioned SQL schema for the local-first application database.
 class DatabaseSchema {
   DatabaseSchema._();
-  static const int version = 3;
+  static const int version = 4;
 
   /// Version 1 tables and indexes. Keep this list immutable in meaning.
   static const List<String> createStatements = [
@@ -203,4 +203,15 @@ class DatabaseSchema {
     ''',
     'CREATE INDEX idx_auth_sessions_user ON auth_sessions(user_id, expires_at)',
   ];
+
+  /// Version 4 adds operational customer metadata without rewriting existing rows.
+  static const List<String> migrationV4Statements = [
+    'ALTER TABLE customers ADD COLUMN region TEXT',
+    'ALTER TABLE customers ADD COLUMN assigned_user_id TEXT REFERENCES app_users(id) ON DELETE SET NULL',
+    "ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive'))",
+    'ALTER TABLE customers ADD COLUMN import_source TEXT',
+    'CREATE INDEX idx_customers_assigned_user ON customers(assigned_user_id, is_archived)',
+    'CREATE INDEX idx_customers_status ON customers(status, is_archived)',
+  ];
+
 }
