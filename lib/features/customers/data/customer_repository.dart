@@ -95,7 +95,7 @@ class CustomerRepository {
       await txn.insert('audit_events', {
         'id': _newId(), 'actor_user_id': context.userId,
         'entity_type': 'customer', 'entity_id': id, 'action': 'customer.create',
-        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'region': _clean(draft.region), 'status': draft.status, 'assigned_user_id': draft.assignedUserId}),
+        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'region': _clean(draft.region), 'status': draft.status, 'assigned_user_id': draft.assignedUserId, 'currency': _clean(draft.currency) ?? 'YER'}),
         'occurred_at': now,
       });
     });
