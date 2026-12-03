@@ -86,6 +86,24 @@ void main() {
       expect(result.records[1].balance, 2500);
     });
 
+    test('maps separate عليك and لك columns to a signed net balance', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(
+          pageNumber: 1,
+          text: '''
+العملة | لك | عليك | الاسم
+ريال يمني | 119,467.5 | 0 | سليمان مساوى / مؤقت
+ريال يمني | 0 | 90,140 | سليمان مساوى / نقدي
+''',
+        ),
+      ]);
+      expect(result.records, hasLength(2));
+      expect(result.records[0].name, 'سليمان مساوى / مؤقت');
+      expect(result.records[0].balance, -119467.5);
+      expect(result.records[0].currency, 'ريال يمني');
+      expect(result.records[1].balance, 90140);
+    });
+
     test('does not invent records for image-only pages', () {
       final result = engine.parse([
         const PdfPageSnapshot(pageNumber: 1, text: ''),
