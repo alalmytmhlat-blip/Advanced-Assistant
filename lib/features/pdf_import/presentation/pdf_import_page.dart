@@ -279,8 +279,10 @@ class _PdfImportPageState extends State<PdfImportPage> {
           _metric('الصفحات', '${preview.pageCount}'),
           _metric('تمت معالجتها', '${preview.processedPageCount}'),
           _metric('السجلات', '${preview.rows.length}'),
-          _metric('المكرر', '${preview.duplicateCount}'),
+          _metric('تطابق مؤكد', '${preview.duplicateCount}'),
+          _metric('تطابق محتمل', '${preview.possibleDuplicateCount}'),
           _metric('للمراجعة', '${preview.reviewCount}'),
+          _metric('صفحات OCR', '${preview.ocrRequiredPages.length}'),
           _metric('أسطر متجاهلة', '${preview.ignoredLines}'),
           _metric('محدد للحفظ', '${preview.selectedCount}'),
         ]),
@@ -323,7 +325,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
         ),
         subtitle: Text(
           'صفحة ${row.pageNumber} • ثقة ${(row.confidence * 100).round()}%'
-          '${row.isDuplicate ? ' • ${row.duplicateReason}' : ''}',
+          '${row.isDuplicate ? ' • ${row.duplicateReason}' : row.possibleDuplicate ? ' • تطابق محتمل يحتاج مراجعتك' : ''}',
         ),
         children: [
           CheckboxListTile(
