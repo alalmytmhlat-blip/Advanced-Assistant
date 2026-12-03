@@ -78,6 +78,21 @@ class _PdfImportPageState extends State<PdfImportPage> {
     _replaceRow(index, row.copyWith(selected: selected));
   }
 
+  void _removeRow(int index) {
+    final preview = _preview;
+    if (preview == null) return;
+    final rows = [...preview.rows]..removeAt(index);
+    setState(() => _preview = PdfImportPreview(
+      kind: preview.kind,
+      rows: rows,
+      ignoredLines: preview.ignoredLines + 1,
+      pageCount: preview.pageCount,
+      processedPageCount: preview.processedPageCount,
+      ocrRequiredPages: preview.ocrRequiredPages,
+      diagnostics: preview.diagnostics,
+    ));
+  }
+
   void _edit(int rowIndex, int fieldIndex, String value) {
     final row = _preview!.rows[rowIndex];
     final values = [...row.values];
@@ -301,6 +316,11 @@ class _PdfImportPageState extends State<PdfImportPage> {
                 ? const Icon(Icons.find_in_page_outlined)
                 : Icon(row.confidence >= .82 ? Icons.verified_outlined : Icons.rate_review_outlined),
         title: Text(row.values.first.isEmpty ? 'سجل بلا اسم' : row.values.first),
+        trailing: IconButton(
+          tooltip: 'استبعاد السجل من الاستيراد',
+          onPressed: () => _removeRow(index),
+          icon: const Icon(Icons.delete_outline),
+        ),
         subtitle: Text(
           'صفحة ${row.pageNumber} • ثقة ${(row.confidence * 100).round()}%'
           '${row.isDuplicate ? ' • ${row.duplicateReason}' : ''}',
