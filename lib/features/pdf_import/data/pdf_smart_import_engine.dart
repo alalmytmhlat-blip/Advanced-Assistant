@@ -273,6 +273,20 @@ class PdfSmartImportEngine {
     }
 
     return groups.map((group) {
+      if (group.every((span) => span.isCharacter) &&
+          group.any((span) => span.text == '|' || span.text == ';' || span.text == '\\t')) {
+        final ordered = [...group]
+          ..sort((a, b) => a.sequenceIndex.compareTo(b.sequenceIndex));
+        final rawLine = ordered.map((span) => span.text).join();
+        final delimiter = rawLine.contains('|')
+            ? '|'
+            : rawLine.contains(';')
+                ? ';'
+                : '\\t';
+        return _LayoutLine(
+          rawLine.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
+        );
+      }
       if (group.length == 1 && RegExp(r'[|;\t]').hasMatch(group.single.text)) {
         final delimiter = group.single.text.contains('|')
             ? '|'
