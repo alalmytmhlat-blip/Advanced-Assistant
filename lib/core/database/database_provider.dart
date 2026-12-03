@@ -30,6 +30,7 @@ class DatabaseProvider {
           ...DatabaseSchema.migrationV2Statements,
           ...DatabaseSchema.migrationV3Statements,
           ...DatabaseSchema.migrationV4Statements,
+          ...DatabaseSchema.migrationV5Statements,
         ]) {
           batch.execute(statement);
         }
@@ -61,6 +62,13 @@ class DatabaseProvider {
         if (oldVersion < 4) {
           final batch = db.batch();
           for (final statement in DatabaseSchema.migrationV4Statements) {
+            batch.execute(statement);
+          }
+          await batch.commit(noResult: true);
+        }
+        if (oldVersion < 5) {
+          final batch = db.batch();
+          for (final statement in DatabaseSchema.migrationV5Statements) {
             batch.execute(statement);
           }
           await batch.commit(noResult: true);
