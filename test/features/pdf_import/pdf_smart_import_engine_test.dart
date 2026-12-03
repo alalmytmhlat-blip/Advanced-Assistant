@@ -295,8 +295,6 @@ List<PdfTextSpan> characterSpans(
         'ريال يمني | 0 | 90,140 | سالم علي',
       ]));
       final extracted = await UniversalFileExtractor().extract(file);
-      print('PDFIUM_TEXT: ${extracted.pdfPages.first.text}');
-      print('PDFIUM_SPANS: ${extracted.pdfPages.first.spans.where((s) => RegExp(r'[\\u0600-\\u06FF]').hasMatch(s.text)).map((s) => '${s.text}@${s.left}/${s.sequenceIndex}').join(' ')}');
       final result = const PdfSmartImportEngine().parse(extracted.pdfPages);
       expect(result.records, hasLength(2));
       expect(result.records[0].name, 'سليمان سالم');
