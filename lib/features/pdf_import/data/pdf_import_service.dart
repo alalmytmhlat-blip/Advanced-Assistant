@@ -276,6 +276,9 @@ class PdfImportService {
             phone: row.values[1],
             address: row.values[2],
             importSource: 'PDF Smart Import',
+            currency: row.values.length > 4 && row.values[4].trim().isNotEmpty
+                ? ArabicTextNormalizer.normalizeCurrency(row.values[4])
+                : 'YER',
           ));
           imported++;
           final amount = ArabicTextNormalizer.parseBalance(row.values[3]);
