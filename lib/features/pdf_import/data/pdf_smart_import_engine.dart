@@ -221,9 +221,7 @@ class PdfSmartImportEngine {
       final gapThreshold = math.max(9.0, averageHeight * 1.35);
       for (final span in group) {
         final previousRun = runs.isEmpty ? null : runs.last;
-        final previousRight = previousRun == null
-            ? null
-            : previousRun.map((item) => item.right).reduce((a, b) => a > b ? a : b);
+        final previousRight = previousRun?.map((item) => item.right).reduce((a, b) => a > b ? a : b);
         final gap = previousRight == null ? 0 : span.left - previousRight;
         if (previousRun == null || gap > gapThreshold) {
           runs.add([span]);
