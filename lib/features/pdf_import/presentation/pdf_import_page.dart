@@ -270,7 +270,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
           _metric('محدد للحفظ', '${preview.selectedCount}'),
         ]),
         const SizedBox(height: 8),
-        const Text('راجع الحقول قبل الاعتماد. الموجب يعني أن على العميل مبلغاً للمتجر، والسالب يعني أن للعميل مبلغاً على المتجر.'),
+        const Text('راجع الحقول قبل الاعتماد. السالب يعني أن على العميل مبلغاً للمتجر، والموجب يعني أن للعميل رصيداً لدى المتجر.'),
       ]),
     ),
   );
@@ -282,7 +282,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
 
   Widget _recordCard(int index, PdfImportRow row) {
     final labels = _preview!.kind == PdfImportKind.customers
-        ? const ['اسم العميل', 'الهاتف', 'العنوان', 'الرصيد الصافي (عليك - لك)', 'العملة']
+        ? const ['اسم العميل', 'الهاتف', 'العنوان', 'الرصيد الصافي (لك - عليك)', 'العملة']
         : const ['اسم الصنف', 'الكود', 'المقاس', 'الكمية', 'الوحدة', 'حد التنبيه', 'الفئة'];
     final color = row.isDuplicate
         ? Theme.of(context).colorScheme.errorContainer
