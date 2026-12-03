@@ -159,7 +159,7 @@ class PdfSmartImportEngine {
 
   static const _nameHeaders = [
     'اسم العميل', 'اسم الزبون', 'اسم', 'الاسم', 'العميل', 'الزبون',
-    'customer name', 'customer', 'name',
+    'customer name', 'customer', 'name', 'الحساب', 'account',
   ];
   static const _phoneHeaders = [
     'رقم الهاتف', 'الهاتف', 'الجوال', 'موبايل', 'phone', 'mobile', 'tel',
@@ -466,7 +466,108 @@ class PdfSmartImportEngine {
       }
     }
     if (actualNameIndex < 0) return null;
-    final rawName = cells[actualNameIndex].trim();
+    var rawName = cells[actualNameIndex].trim();
+    // Some Arabic ledger exports append the account currency description to
+    // every customer label (e.g. "أحمد علي - ريال يمني"). It is metadata,
+    // not part of the customer's name; remove it only when the suffix is
+    // explicitly recognizable as a currency label.
+    final currencySuffix = RegExp(
+      r'\\s*[-–—]\\s*(?:ريال\\s*يمني|يمني\\s*ريال)\\s*    // Prefer PDFium's Unicode text order for data cells. Geometry is used to
+    // detect columns, but an increasing X coordinate alone does not prove the
+    // Arabic string is reversed: PDFium may already have returned logical text.
+    // Reverse data only when the page header itself is demonstrably reversed.
+    final name = reverseArabicWords
+        ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
+        : rawName;
+    if (name.length < 2 || _isNoise(name)) return null;
+
+    var phone = '';
+    if (phoneIndex >= 0 && phoneIndex < cells.length) {
+      phone = _phone(cells[phoneIndex]);
+    }
+    var address = '';
+    if (addressIndex >= 0 && addressIndex < cells.length && addressIndex != actualNameIndex) {
+      address = reverseArabicWords
+          ? ArabicTextNormalizer.restoreReversedArabicWords(cells[addressIndex])
+          : cells[addressIndex];
+    }
+
+    final hasHeaderMapping = nameIndex >= 0 &&
+        (balanceIndex >= 0 || hasSplitBalance || debitIndex >= 0 || creditIndex >= 0);
+    final confidence = hasHeaderMapping ? .94 : (phone.isNotEmpty ? .72 : .58);
+    final warnings = <String>[];
+    if (!hasHeaderMapping) {
+      warnings.add('لم يتم العثور على صف عناوين واضح؛ راجع ربط الاسم والرصيد.');
+    }
+    if (phoneIndex >= 0 && phone.isEmpty) {
+      warnings.add('رقم الهاتف غير موجود أو غير واضح.');
+    }
+
+    var currency = '';
+    if (currencyIndex >= 0 && currencyIndex < cells.length) {
+      currency = ArabicTextNormalizer.normalizeCurrency(cells[currencyIndex]);
+    } else {
+      currency = cells.firstWhere(
+        (cell) => ArabicTextNormalizer.normalize(
+          reverseArabicWords ? ArabicTextNormalizer.restoreReversedArabicWords(cell) : cell,
+        ).contains('ريال'),
+        orElse: () => '',
+      );
+    }
+    if (address.isEmpty) {
+      for (var i = 0; i < cells.length; i++) {
+        if (i != actualNameIndex &&
+            i != actualBalanceIndex &&
+            i != debitIndex &&
+            i != creditIndex &&
+            i != currencyIndex &&
+            i != phoneIndex &&
+            _hasLetters(cells[i]) &&
+            !ArabicTextNormalizer.normalize(cells[i]).contains('ريال')) {
+          address = cells[i];
+          break;
+        }
+      }
+    }
+
+    return PdfImportRecord(
+      name: name,
+      phone: phone,
+      address: address,
+      balance: signedBalance,
+      pageNumber: page,
+      confidence: confidence,
+      currency: currency,
+      warnings: warnings,
+    );
+  }
+
+  String _phone(String value) {
+    final normalized = ArabicTextNormalizer.digits(value);
+    final match = RegExp(r'(?:\+?967[- ]?)?7\d{8}').firstMatch(normalized);
+    return match?.group(0) ?? '';
+  }
+
+  bool _hasLetters(String value) => RegExp(r'[\u0600-\u06FFa-zA-Z]').hasMatch(value);
+
+  bool _isNoise(String value) {
+    final v = ArabicTextNormalizer.normalize(value);
+    if (v.isEmpty || RegExp(r'^\d{1,4}$').hasMatch(v)) return true;
+    return ['اجمالي', 'الاجمالي', 'اجمالي العمليات', 'الاجمالي عليك', 'الرصيد الاجمالي', 'اجمالي الرصيد', 'المجموع', 'رقم الصفحة', 'page', 'total', 'subtotal']
+        .any((word) => v == word || v.startsWith('$word '));
+  }
+}
+
+class _LayoutLine {
+  const _LayoutLine(this.cells);
+  final List<String> cells;
+}
+,
+      caseSensitive: false,
+    );
+    if (currencySuffix.hasMatch(rawName)) {
+      rawName = rawName.replaceFirst(currencySuffix, '').trim();
+    }
     // Prefer PDFium's Unicode text order for data cells. Geometry is used to
     // detect columns, but an increasing X coordinate alone does not prove the
     // Arabic string is reversed: PDFium may already have returned logical text.
