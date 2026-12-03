@@ -234,6 +234,7 @@ class PdfSmartImportEngine {
           currencyIndex,
           addressIndex,
           reverseArabicWords,
+          line.reversedCells,
         );
         if (row == null) {
           ignored++;
@@ -298,10 +299,20 @@ class PdfSmartImportEngine {
             : rawLine.contains(';')
                 ? ';'
                 : '\\t';
-        final reverseArabicCells = _delimitedArabicSequenceIsReversed(ordered, delimiter);
+        final cellSpans = <List<PdfTextSpan>>[];
+        var currentCell = <PdfTextSpan>[];
+        for (final span in ordered) {
+          if (span.text == delimiter) {
+            cellSpans.add(currentCell);
+            currentCell = <PdfTextSpan>[];
+          } else {
+            currentCell.add(span);
+          }
+        }
+        cellSpans.add(currentCell);
         return _LayoutLine(
-          rawLine.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList(),
-          reverseArabicCells: reverseArabicCells,
+          rawLine.split(delimiter).map((value) => value.trim()).toList(),
+          reversedCells: cellSpans.map(_arabicRunSequenceIsReversed).toList(),
         );
       }
       if (group.length == 1 && RegExp(r'[|;\t]').hasMatch(group.single.text)) {
@@ -334,6 +345,7 @@ class PdfSmartImportEngine {
       }
 
       final cells = <String>[];
+      final reversedCells = <bool>[];
       var reverseArabicCells = false;
       for (final run in runs) {
         final isArabic = run.any(
@@ -355,13 +367,22 @@ class PdfSmartImportEngine {
             ? run.map((span) => span.text).join()
             : run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' ');
         cells.add(value.trim());
+        reversedCells.add(run.every((span) => span.isCharacter) && _arabicRunSequenceIsReversed(run));
+      }
+      final nonEmptyIndexes = <int>[];
+      for (var i = 0; i < cells.length; i++) {
+        if (cells[i].isNotEmpty) nonEmptyIndexes.add(i);
       }
       return _LayoutLine(
-        cells.where((e) => e.isNotEmpty).toList(),
+        nonEmptyIndexes.map((i) => cells[i]).toList(),
         reverseArabicCells: reverseArabicCells,
+        reversedCells: nonEmptyIndexes.map((i) => reversedCells[i]).toList(),
       );
     }).where((line) => line.cells.isNotEmpty).toList();
   }
+
+  bool _isCellReversed(List<bool> reversedCells, int index) =>
+      index >= 0 && index < reversedCells.length && reversedCells[index];
 
   bool _delimitedArabicSequenceIsReversed(
     List<PdfTextSpan> ordered,
@@ -425,6 +446,7 @@ class PdfSmartImportEngine {
     int currencyIndex,
     int addressIndex,
     bool reverseArabicWords,
+    List<bool> reversedCells,
   ) {
     double? amountAt(int index) {
       if (index < 0 || index >= cells.length) return null;
@@ -480,7 +502,7 @@ class PdfSmartImportEngine {
     }
     if (actualNameIndex < 0) return null;
     final rawName = cells[actualNameIndex].trim();
-    final name = reverseArabicWords
+    final name = reverseArabicWords || _isCellReversed(reversedCells, actualNameIndex)
         ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
         : rawName;
     if (name.length < 2 || _isNoise(name)) return null;
@@ -491,7 +513,7 @@ class PdfSmartImportEngine {
     }
     var address = '';
     if (addressIndex >= 0 && addressIndex < cells.length && addressIndex != actualNameIndex) {
-      address = reverseArabicWords
+      address = reverseArabicWords || _isCellReversed(reversedCells, addressIndex)
           ? ArabicTextNormalizer.restoreReversedArabicWords(cells[addressIndex])
           : cells[addressIndex];
     }
@@ -509,7 +531,7 @@ class PdfSmartImportEngine {
 
     var currency = '';
     if (currencyIndex >= 0 && currencyIndex < cells.length) {
-      currency = reverseArabicWords
+      currency = reverseArabicWords || _isCellReversed(reversedCells, currencyIndex)
           ? ArabicTextNormalizer.restoreReversedArabicWords(cells[currencyIndex])
           : cells[currencyIndex];
     } else {
@@ -565,7 +587,12 @@ class PdfSmartImportEngine {
 }
 
 class _LayoutLine {
-  const _LayoutLine(this.cells, {this.reverseArabicCells = false});
+  const _LayoutLine(
+    this.cells, {
+    this.reverseArabicCells = false,
+    this.reversedCells = const [],
+  });
   final List<String> cells;
   final bool reverseArabicCells;
+  final List<bool> reversedCells;
 }
