@@ -49,13 +49,22 @@ class UniversalFileExtractor {
         final result = await page.loadStructuredText(ensureLoaded: true);
         final pageText = result.fullText;
         if (pageText.trim().isNotEmpty) parts.add(pageText);
-        final spans = result.fragments.map((fragment) => PdfTextSpan(
-          text: fragment.text,
-          left: fragment.bounds.left,
-          top: fragment.bounds.top,
-          right: fragment.bounds.right,
-          bottom: fragment.bounds.bottom,
-        )).where((span) => span.text.trim().isNotEmpty).toList();
+        final spans = <PdfTextSpan>[];
+        final codeUnits = result.fullText.codeUnits;
+        final rectCount = math.min(codeUnits.length, result.charRects.length);
+        for (var i = 0; i < rectCount; i++) {
+          final character = String.fromCharCode(codeUnits[i]);
+          if (character == '\\n' || character == '\\r') continue;
+          final bounds = result.charRects[i];
+          spans.add(PdfTextSpan(
+            text: character,
+            left: bounds.left,
+            top: bounds.top,
+            right: bounds.right,
+            bottom: bounds.bottom,
+            isCharacter: true,
+          ));
+        }
         snapshots.add(PdfPageSnapshot(
           pageNumber: pageIndex + 1,
           text: pageText,
