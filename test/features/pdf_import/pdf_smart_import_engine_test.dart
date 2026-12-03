@@ -9,7 +9,7 @@ import 'package:advanced_assistant/features/pdf_import/data/universal_file_extra
 import 'pdf_fixture_builder.dart';
 
 void main() {
-List<PdfTextSpan> _characterSpans(
+List<PdfTextSpan> characterSpans(
   String value, {
   required double left,
   required double top,
@@ -95,14 +95,14 @@ List<PdfTextSpan> _characterSpans(
 
     test('reconstructs Arabic cells from per-character PDFium rectangles', () {
       final spans = <PdfTextSpan>[
-        ..._characterSpans('العملة', left: 20, top: 750, sequenceStart: 0, rtl: true),
-        ..._characterSpans('لك', left: 150, top: 750, sequenceStart: 10, rtl: true),
-        ..._characterSpans('عليك', left: 260, top: 750, sequenceStart: 20, rtl: true),
-        ..._characterSpans('الاسم', left: 480, top: 750, sequenceStart: 30, rtl: true),
-        ..._characterSpans('ريال يمني', left: 20, top: 728, sequenceStart: 40, rtl: true),
-        ..._characterSpans('119,467.5', left: 120, top: 728, sequenceStart: 60),
-        ..._characterSpans('0', left: 260, top: 728, sequenceStart: 80),
-        ..._characterSpans('سليمان مساوى / مؤقت', left: 520, top: 728, sequenceStart: 90, rtl: true),
+        ...characterSpans('العملة', left: 20, top: 750, sequenceStart: 0, rtl: true),
+        ...characterSpans('لك', left: 150, top: 750, sequenceStart: 10, rtl: true),
+        ...characterSpans('عليك', left: 260, top: 750, sequenceStart: 20, rtl: true),
+        ...characterSpans('الاسم', left: 480, top: 750, sequenceStart: 30, rtl: true),
+        ...characterSpans('ريال يمني', left: 20, top: 728, sequenceStart: 40, rtl: true),
+        ...characterSpans('119,467.5', left: 120, top: 728, sequenceStart: 60),
+        ...characterSpans('0', left: 260, top: 728, sequenceStart: 80),
+        ...characterSpans('سليمان مساوى / مؤقت', left: 520, top: 728, sequenceStart: 90, rtl: true),
       ];
       final result = engine.parse([
         PdfPageSnapshot(pageNumber: 1, text: '', spans: spans),
