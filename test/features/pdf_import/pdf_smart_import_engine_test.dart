@@ -9,6 +9,8 @@ import 'package:advanced_assistant/features/pdf_import/data/universal_file_extra
 import 'pdf_fixture_builder.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
 List<PdfTextSpan> characterSpans(
   String value, {
   required double left,
