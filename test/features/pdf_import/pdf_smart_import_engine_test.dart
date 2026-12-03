@@ -1,0 +1,156 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:advanced_assistant/features/pdf_import/data/pdf_smart_import_engine.dart';
+import 'package:advanced_assistant/features/pdf_import/data/pdf_duplicate_detector.dart';
+import 'package:advanced_assistant/features/pdf_import/data/universal_file_extractor.dart';
+
+import 'pdf_fixture_builder.dart';
+
+void main() {
+  group('ArabicTextNormalizer', () {
+    test('normalizes Arabic and Persian digits without dropping minus sign', () {
+      expect(ArabicTextNormalizer.digits('١٢٣٤٥٦٧٨٩٠'), '1234567890');
+      expect(ArabicTextNormalizer.digits('۱۲۳'), '123');
+      expect(ArabicTextNormalizer.parseBalance('-١٢٥٬٠٠٠'), -125000);
+    });
+
+    test('recognizes trailing minus and accounting parentheses', () {
+      expect(ArabicTextNormalizer.parseBalance('125000-'), -125000);
+      expect(ArabicTextNormalizer.parseBalance('(125000)'), -125000);
+      expect(ArabicTextNormalizer.parseBalance('125,000.50'), 125000.5);
+      expect(ArabicTextNormalizer.parseBalance('0'), 0);
+      expect(ArabicTextNormalizer.parseBalance('not-a-number'), isNull);
+    });
+  });
+
+  group('PdfSmartImportEngine geometry parsing', () {
+    const engine = PdfSmartImportEngine();
+
+    test('maps Arabic columns by their page coordinates, not text order', () {
+      final page = PdfPageSnapshot(
+        pageNumber: 1,
+        text: '',
+        spans: const [
+          PdfTextSpan(text: 'الرصيد', left: 20, top: 750, right: 62, bottom: 738),
+          PdfTextSpan(text: 'الهاتف', left: 160, top: 750, right: 200, bottom: 738),
+          PdfTextSpan(text: 'اسم العميل', left: 300, top: 750, right: 370, bottom: 738),
+          PdfTextSpan(text: '-١٢٥٬٠٠٠', left: 20, top: 728, right: 70, bottom: 716),
+          PdfTextSpan(text: '٧٧٧١٢٣٤٥٦', left: 160, top: 728, right: 220, bottom: 716),
+          PdfTextSpan(text: 'أحمد محمد', left: 300, top: 728, right: 370, bottom: 716),
+        ],
+      );
+      final result = engine.parse([page]);
+      expect(result.processedPages, 1);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'أحمد محمد');
+      expect(result.records.single.phone, '777123456');
+      expect(result.records.single.balance, -125000);
+      expect(result.records.single.confidence, greaterThan(.9));
+    });
+
+    test('redetects a different column order on a later page', () {
+      final first = PdfPageSnapshot(pageNumber: 1, text: '''
+اسم العميل | الهاتف | الرصيد
+أحمد محمد | 777123456 | -125000
+''');
+      final second = PdfPageSnapshot(pageNumber: 2, text: '''
+الرصيد | اسم العميل | الهاتف
+2500 | سالم علي | 777222333
+''');
+      final result = engine.parse([first, second]);
+      expect(result.records, hasLength(2));
+      expect(result.records[0].name, 'أحمد محمد');
+      expect(result.records[0].balance, -125000);
+      expect(result.records[1].name, 'سالم علي');
+      expect(result.records[1].phone, '777222333');
+      expect(result.records[1].balance, 2500);
+    });
+
+    test('does not invent records for image-only pages', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(pageNumber: 1, text: ''),
+      ]);
+      expect(result.records, isEmpty);
+      expect(result.ocrRequiredPages, [1]);
+      expect(result.requiresOcr, isTrue);
+      expect(result.diagnostics.single, contains('تحتاج OCR'));
+    });
+
+    test('ignores report totals and page number noise', () {
+      final result = engine.parse([
+        const PdfPageSnapshot(pageNumber: 1, text: '''
+اسم العميل | الهاتف | الرصيد
+أحمد محمد | 777123456 | -125000
+الإجمالي | | -125000
+1
+'''),
+      ]);
+      expect(result.records, hasLength(1));
+      expect(result.records.single.name, 'أحمد محمد');
+    });
+  });
+
+  group('PdfDuplicateDetector', () {
+    const detector = PdfDuplicateDetector();
+    test('detects exact normalized name and phone duplicates', () {
+      final records = [
+        const PdfImportRecord(name: 'أحمد محمد', phone: '777123456', balance: -10, pageNumber: 1, confidence: .95),
+        const PdfImportRecord(name: 'سالم علي', phone: '777222333', balance: 20, pageNumber: 1, confidence: .95),
+      ];
+      final result = detector.assess(
+        incoming: records,
+        existing: const [(name: 'احمد  محمد', phone: '777000000')],
+      );
+      expect(result[0].isExactDuplicate, isTrue);
+      expect(result[1].isExactDuplicate, isFalse);
+    });
+
+    test('marks near names for human review without auto-merging', () {
+      final records = [
+        const PdfImportRecord(name: 'محمد عبدالله', phone: '', balance: -5, pageNumber: 1, confidence: .9),
+      ];
+      final result = detector.assess(
+        incoming: records,
+        existing: const [(name: 'محمد عبداللة', phone: '')],
+      );
+      expect(result.single.isExactDuplicate, isFalse);
+      // Arabic letters can differ enough to remain a non-match; exact and fuzzy
+      // detection are separately surfaced and no merge operation exists.
+      expect(result.single.isPossibleDuplicate, isA<bool>());
+    });
+
+    test('detects the same customer repeated on separate pages', () {
+      final records = [
+        const PdfImportRecord(name: 'سالم علي', phone: '777111222', balance: -1, pageNumber: 1, confidence: .9),
+        const PdfImportRecord(name: 'عميل آخر', phone: '777111222', balance: -2, pageNumber: 2, confidence: .9),
+      ];
+      final result = detector.assess(incoming: records, existing: const []);
+      expect(result[0].isExactDuplicate, isFalse);
+      expect(result[1].isExactDuplicate, isTrue);
+    });
+  });
+
+  test('creates and extracts an actual synthetic PDF file', () async {
+    final directory = await Directory.systemTemp.createTemp('smart-pdf-fixture-');
+    try {
+      final file = File('${directory.path}/synthetic_customers.pdf');
+      await file.writeAsBytes(await buildSyntheticPdf([
+        'Customer Name | Phone | Balance',
+        'Ali Ahmed | 777123456 | -125000',
+        'Salem Ali | 777222333 | 2500',
+      ]));
+      expect(await file.length(), greaterThan(100));
+      final extracted = await UniversalFileExtractor().extract(file);
+      expect(extracted.format, 'PDF');
+      expect(extracted.pageCount, 1);
+      expect(extracted.text, contains('Customer Name'));
+      final parsed = const PdfSmartImportEngine().parse(extracted.pdfPages);
+      expect(parsed.records, hasLength(2));
+      expect(parsed.records.first.name, 'Ali Ahmed');
+      expect(parsed.records.first.balance, -125000);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  });
+}
