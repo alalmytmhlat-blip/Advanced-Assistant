@@ -13,6 +13,7 @@ class CustomerRecord {
     this.assignedUserId,
     this.status = 'active',
     this.importSource,
+    this.currency = 'YER',
     required this.createdAt,
     required this.updatedAt,
   });
@@ -28,6 +29,7 @@ class CustomerRecord {
   final String status;
   final String? importSource;
   final String currentBalance;
+  final String currency;
   final bool isArchived;
   final String createdAt;
   final String updatedAt;
@@ -45,6 +47,7 @@ class CustomerRecord {
       status: row['status'] as String? ?? 'active',
       importSource: row['import_source'] as String?,
       currentBalance: row['current_balance']! as String,
+      currency: row['currency'] as String? ?? 'YER',
       isArchived: row['is_archived'] == 1,
       createdAt: row['created_at']! as String,
       updatedAt: row['updated_at']! as String,
@@ -64,6 +67,7 @@ class CustomerDraft {
     this.assignedUserId,
     this.status = 'active',
     this.importSource,
+    this.currency = 'YER',
   });
 
   final String name;
@@ -75,4 +79,5 @@ class CustomerDraft {
   final String? assignedUserId;
   final String status;
   final String? importSource;
+  final String currency;
 }
