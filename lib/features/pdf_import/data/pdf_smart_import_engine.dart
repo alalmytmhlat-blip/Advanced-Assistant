@@ -206,6 +206,10 @@ class PdfSmartImportEngine {
     }
 
     return groups.map((group) {
+      if (group.length == 1 && RegExp(r'[|;\\t]').hasMatch(group.single.text)) {
+        final delimiter = group.single.text.contains('|') ? '|' : group.single.text.contains(';') ? ';' : '\\t';
+        return _LayoutLine(group.single.text.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList());
+      }
       group.sort((a, b) => a.left.compareTo(b.left));
       final cells = <String>[];
       final buffer = StringBuffer();
