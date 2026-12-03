@@ -54,8 +54,9 @@ class PdfImportRecord {
   final String phone;
   final String address;
 
-  /// Signed balance follows the app contract: "لك" minus "عليك".
-  /// Negative means the customer owes the shop; positive means the customer has credit.
+  /// A single balance column keeps its original sign. Legacy split debit/credit
+  /// columns are combined as credit minus debit. Negative means the customer owes
+  /// the shop; positive means the customer has credit.
   final num balance;
   final String currency;
   final int pageNumber;
