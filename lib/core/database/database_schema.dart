@@ -1,7 +1,7 @@
 /// Versioned SQL schema for the local-first application database.
 class DatabaseSchema {
   DatabaseSchema._();
-  static const int version = 4;
+  static const int version = 5;
 
   /// Version 1 tables and indexes. Keep this list immutable in meaning.
   static const List<String> createStatements = [
@@ -212,6 +212,11 @@ class DatabaseSchema {
     'ALTER TABLE customers ADD COLUMN import_source TEXT',
     'CREATE INDEX idx_customers_assigned_user ON customers(assigned_user_id, is_archived)',
     'CREATE INDEX idx_customers_status ON customers(status, is_archived)',
+  ];
+
+  /// Version 5 stores each customer's currency independently; legacy rows default to YER.
+  static const List<String> migrationV5Statements = [
+    "ALTER TABLE customers ADD COLUMN currency TEXT NOT NULL DEFAULT 'YER'",
   ];
 
 }
