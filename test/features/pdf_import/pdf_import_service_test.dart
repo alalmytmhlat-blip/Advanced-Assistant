@@ -62,9 +62,9 @@ void main() {
 
       final file = File('${fileDirectory.path}/customers.pdf');
       await file.writeAsBytes(await buildSyntheticPdf([
-        'Customer Name | Phone | Balance',
-        'Ali Ahmed | 777123456 | -125000',
-        'Salem Ali | 777222333 | 2500',
+        'Name | Balance | Currency',
+        'Ali Ahmed | -125000 | YER',
+        'Salem Ali | 2500 | YER',
       ]));
 
       final service = PdfImportService(AuthorizationService(database, auth));
@@ -73,6 +73,7 @@ void main() {
       expect(preview.rows, hasLength(2));
       expect(preview.selectedCount, 2);
       expect(preview.rows[0].values[3], '-125000.0');
+      expect(preview.rows[0].values[4], 'YER');
       expect(preview.rows[1].values[3], '2500.0');
 
       final result = await service.commit(preview);
@@ -93,6 +94,8 @@ void main() {
       final imported = {for (final customer in customers) customer.name: customer};
       expect(await balances.readBalance(imported['Ali Ahmed']!.id), '-125000');
       expect(await balances.readBalance(imported['Salem Ali']!.id), '2500');
+      expect(imported['Ali Ahmed']!.currency, 'YER');
+      expect(imported['Salem Ali']!.currency, 'YER');
     } finally {
       await provider.close();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
