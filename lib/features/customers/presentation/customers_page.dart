@@ -74,7 +74,7 @@ class _CustomersPageState extends State<CustomersPage> {
       widgets.add(Text('المنطقة: ${customer.region}'));
     }
     if (showBalance) {
-      widgets.add(Text('الرصيد: ${customer.currentBalance}'));
+      widgets.add(Text('الرصيد: ${customer.currentBalance} ${customer.currency}'));
     }
     return widgets;
   }
@@ -150,7 +150,7 @@ class _CustomerDialog extends StatefulWidget {
 }
 class _CustomerDialogState extends State<_CustomerDialog> {
   final keyForm = GlobalKey<FormState>();
-  late final TextEditingController name, phone, address, category, notes, region;
+  late final TextEditingController name, phone, address, category, notes, region, currency;
   @override
   void initState() {
     super.initState(); final c = widget.customer;
@@ -158,9 +158,10 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     address = TextEditingController(text: c?.address ?? ''); category = TextEditingController(text: c?.category ?? '');
     notes = TextEditingController(text: c?.notes ?? '');
     region = TextEditingController(text: c?.region ?? '');
+    currency = TextEditingController(text: c?.currency ?? 'YER');
   }
   @override
-  void dispose() { name.dispose(); phone.dispose(); address.dispose(); category.dispose(); notes.dispose(); region.dispose(); super.dispose(); }
+  void dispose() { name.dispose(); phone.dispose(); address.dispose(); category.dispose(); notes.dispose(); region.dispose(); currency.dispose(); super.dispose(); }
   Widget field(TextEditingController c, String label, {bool required = false, int lines = 1, TextInputType? type}) =>
     Padding(padding: const EdgeInsets.only(bottom: 10), child: TextFormField(controller: c, maxLines: lines, keyboardType: type,
       decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
@@ -170,9 +171,9 @@ class _CustomerDialogState extends State<_CustomerDialog> {
     title: Text(widget.customer == null ? 'إضافة عميل' : 'تعديل بيانات العميل'),
     content: SingleChildScrollView(child: Form(key: keyForm, child: Column(mainAxisSize: MainAxisSize.min, children: [
       field(name, 'اسم العميل', required: true), field(phone, 'رقم الهاتف', type: TextInputType.phone),
-      field(address, 'العنوان'), field(region, 'المنطقة'), field(category, 'التصنيف'), field(notes, 'ملاحظات', lines: 3)]))),
+      field(address, 'العنوان'), field(region, 'المنطقة'), field(currency, 'العملة (مثال: YER)'), field(category, 'التصنيف'), field(notes, 'ملاحظات', lines: 3)]))),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
       FilledButton(onPressed: () { if (!keyForm.currentState!.validate()) { return; }
-        Navigator.pop(context, CustomerDraft(name: name.text, phone: phone.text, address: address.text, region: region.text, category: category.text, notes: notes.text)); },
+        Navigator.pop(context, CustomerDraft(name: name.text, phone: phone.text, address: address.text, region: region.text, currency: currency.text.trim().isEmpty ? 'YER' : currency.text.trim().toUpperCase(), category: category.text, notes: notes.text)); },
         child: const Text('حفظ'))]);
 }
