@@ -88,6 +88,7 @@ class CustomerRepository {
         'notes': _clean(draft.notes), 'region': _clean(draft.region),
         'assigned_user_id': draft.assignedUserId, 'status': draft.status,
         'import_source': _clean(draft.importSource),
+        'currency': _clean(draft.currency) ?? 'YER',
         'current_balance': '0', 'is_archived': 0,
         'created_at': now, 'updated_at': now,
       });
@@ -134,13 +135,14 @@ class CustomerRepository {
         'assigned_user_id': draft.assignedUserId,
         'status': draft.status,
         'import_source': _clean(draft.importSource),
+        'currency': _clean(draft.currency) ?? 'YER',
         'updated_at': now,
       }, where: 'id = ? AND is_archived = 0', whereArgs: [customerId]);
       await txn.insert('audit_events', {
         'id': _newId(), 'actor_user_id': context.userId,
         'entity_type': 'customer', 'entity_id': customerId, 'action': 'customer.update',
-        'before_json': jsonEncode({'name': before['name'], 'phone': before['phone'], 'address': before['address'], 'category': before['category'], 'notes': before['notes'], 'region': before['region'], 'assigned_user_id': before['assigned_user_id'], 'status': before['status'], 'import_source': before['import_source']}),
-        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'address': _clean(draft.address), 'category': _clean(draft.category), 'notes': _clean(draft.notes), 'region': _clean(draft.region), 'assigned_user_id': draft.assignedUserId, 'status': draft.status, 'import_source': _clean(draft.importSource)}),
+        'before_json': jsonEncode({'name': before['name'], 'phone': before['phone'], 'address': before['address'], 'category': before['category'], 'notes': before['notes'], 'region': before['region'], 'assigned_user_id': before['assigned_user_id'], 'status': before['status'], 'import_source': before['import_source'], 'currency': before['currency']}),
+        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'address': _clean(draft.address), 'category': _clean(draft.category), 'notes': _clean(draft.notes), 'region': _clean(draft.region), 'assigned_user_id': draft.assignedUserId, 'status': draft.status, 'import_source': _clean(draft.importSource), 'currency': _clean(draft.currency) ?? 'YER'}),
         'occurred_at': now,
       });
       final rows = await txn.query('customers', where: 'id = ?', whereArgs: [customerId], limit: 1);
