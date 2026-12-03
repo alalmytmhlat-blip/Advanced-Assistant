@@ -75,7 +75,7 @@ class _PdfImportPageState extends State<PdfImportPage> {
 
   void _toggle(int index, bool selected) {
     final row = _preview!.rows[index];
-    _replaceRow(index, row.copyWith(selected: selected && !row.isDuplicate));
+    _replaceRow(index, row.copyWith(selected: selected));
   }
 
   void _edit(int rowIndex, int fieldIndex, String value) {
@@ -270,8 +270,12 @@ class _PdfImportPageState extends State<PdfImportPage> {
         children: [
           CheckboxListTile(
             value: row.selected,
-            onChanged: row.isDuplicate ? null : (value) => _toggle(index, value ?? false),
-            title: const Text('تحديد هذا السجل للحفظ'),
+            onChanged: (value) => _toggle(index, value ?? false),
+            title: Text(row.isDuplicate
+                ? 'استيراد كسجل مستقل رغم وجود تطابق'
+                : row.possibleDuplicate
+                    ? 'تأكيد استيراد هذا التطابق المحتمل'
+                    : 'تحديد هذا السجل للحفظ'),
           ),
           if (row.warnings.isNotEmpty) Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
