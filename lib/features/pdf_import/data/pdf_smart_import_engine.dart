@@ -114,7 +114,7 @@ class ArabicTextNormalizer {
   static String restoreReversedArabicWords(String input) {
     final normalized = unorm.nfkc(input);
     return normalized.replaceAllMapped(
-      RegExp(r'[\\u0600-\\u06FF]+'),
+      RegExp(r'[\u0600-\u06FF]+'),
       (match) => String.fromCharCodes(match.group(0)!.runes.toList().reversed),
     );
   }
