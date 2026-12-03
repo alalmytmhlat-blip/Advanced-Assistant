@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
@@ -76,22 +77,26 @@ class CustomerRepository {
     final context = await authorization.loadContext();
     policy.requirePermission(context, AppPermission.customerCreate);
     final name = draft.name.trim();
-    if (name.isEmpty) {
-      throw const CustomerValidationException('اسم العميل مطلوب');
-    }
+    _validateDraft(draft, name);
+    await _validateAssignee(draft.assignedUserId);
     final now = _clock().toUtc().toIso8601String();
     final id = _newId();
-    await database.insert('customers', {
-      'id': id,
-      'name': name,
-      'phone': _clean(draft.phone),
-      'address': _clean(draft.address),
-      'category': _clean(draft.category),
-      'notes': _clean(draft.notes),
-      'current_balance': '0',
-      'is_archived': 0,
-      'created_at': now,
-      'updated_at': now,
+    await database.transaction((txn) async {
+      await txn.insert('customers', {
+        'id': id, 'name': name, 'phone': _clean(draft.phone),
+        'address': _clean(draft.address), 'category': _clean(draft.category),
+        'notes': _clean(draft.notes), 'region': _clean(draft.region),
+        'assigned_user_id': draft.assignedUserId, 'status': draft.status,
+        'import_source': _clean(draft.importSource),
+        'current_balance': '0', 'is_archived': 0,
+        'created_at': now, 'updated_at': now,
+      });
+      await txn.insert('audit_events', {
+        'id': _newId(), 'actor_user_id': context.userId,
+        'entity_type': 'customer', 'entity_id': id, 'action': 'customer.create',
+        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'region': _clean(draft.region), 'status': draft.status, 'assigned_user_id': draft.assignedUserId}),
+        'occurred_at': now,
+      });
     });
     final rows = await database.query(
       'customers',
@@ -110,48 +115,70 @@ class CustomerRepository {
     policy.requireCustomerAccess(context, customerId);
     policy.requirePermission(context, AppPermission.customerUpdate);
     final name = draft.name.trim();
-    if (name.isEmpty) {
-      throw const CustomerValidationException('اسم العميل مطلوب');
-    }
-    final updated = await database.update(
-      'customers',
+    _validateDraft(draft, name);
+    await _validateAssignee(draft.assignedUserId);
+    final now = _clock().toUtc().toIso8601String();
+    late CustomerRecord updatedRecord;
+    await database.transaction((txn) async {
+      final currentRows = await txn.query('customers', where: 'id = ? AND is_archived = 0', whereArgs: [customerId], limit: 1);
+      if (currentRows.isEmpty) throw const CustomerNotFoundException();
+      final before = currentRows.single;
+      await txn.update('customers',
       {
         'name': name,
         'phone': _clean(draft.phone),
         'address': _clean(draft.address),
         'category': _clean(draft.category),
         'notes': _clean(draft.notes),
-        'updated_at': _clock().toUtc().toIso8601String(),
-      },
-      where: 'id = ? AND is_archived = 0',
-      whereArgs: [customerId],
-    );
-    if (updated == 0) {
-      throw const CustomerNotFoundException();
-    }
-    final rows = await database.query(
-      'customers',
-      where: 'id = ?',
-      whereArgs: [customerId],
-      limit: 1,
-    );
-    return CustomerRecord.fromMap(rows.single);
+        'region': _clean(draft.region),
+        'assigned_user_id': draft.assignedUserId,
+        'status': draft.status,
+        'import_source': _clean(draft.importSource),
+        'updated_at': now,
+      }, where: 'id = ? AND is_archived = 0', whereArgs: [customerId]);
+      await txn.insert('audit_events', {
+        'id': _newId(), 'actor_user_id': context.userId,
+        'entity_type': 'customer', 'entity_id': customerId, 'action': 'customer.update',
+        'before_json': jsonEncode({'name': before['name'], 'phone': before['phone'], 'address': before['address'], 'category': before['category'], 'notes': before['notes'], 'region': before['region'], 'assigned_user_id': before['assigned_user_id'], 'status': before['status'], 'import_source': before['import_source']}),
+        'after_json': jsonEncode({'name': name, 'phone': _clean(draft.phone), 'address': _clean(draft.address), 'category': _clean(draft.category), 'notes': _clean(draft.notes), 'region': _clean(draft.region), 'assigned_user_id': draft.assignedUserId, 'status': draft.status, 'import_source': _clean(draft.importSource)}),
+        'occurred_at': now,
+      });
+      final rows = await txn.query('customers', where: 'id = ?', whereArgs: [customerId], limit: 1);
+      updatedRecord = CustomerRecord.fromMap(rows.single);
+    });
+    return updatedRecord;
   }
 
   Future<void> archive(String customerId) async {
     final context = await authorization.loadContext();
     policy.requireCustomerAccess(context, customerId);
     policy.requirePermission(context, AppPermission.customerArchive);
-    final changed = await database.update(
-      'customers',
-      {
-        'is_archived': 1,
-        'updated_at': _clock().toUtc().toIso8601String(),
-      },
-      where: 'id = ? AND is_archived = 0',
-      whereArgs: [customerId],
-    );
-    if (changed == 0) throw const CustomerNotFoundException();
+    final now = _clock().toUtc().toIso8601String();
+    await database.transaction((txn) async {
+      final rows = await txn.query('customers', where: 'id = ? AND is_archived = 0', whereArgs: [customerId], limit: 1);
+      if (rows.isEmpty) throw const CustomerNotFoundException();
+      await txn.update('customers', {'is_archived': 1, 'updated_at': now}, where: 'id = ?', whereArgs: [customerId]);
+      await txn.insert('audit_events', {
+        'id': _newId(), 'actor_user_id': context.userId, 'entity_type': 'customer',
+        'entity_id': customerId, 'action': 'customer.archive',
+        'before_json': jsonEncode({'is_archived': false}),
+        'after_json': jsonEncode({'is_archived': true}), 'occurred_at': now,
+      });
+    });
+  }
+
+  void _validateDraft(CustomerDraft draft, String name) {
+    if (name.isEmpty) throw const CustomerValidationException('اسم العميل مطلوب');
+    if (name.length > 200) throw const CustomerValidationException('اسم العميل طويل جداً');
+    if (!{'active', 'inactive'}.contains(draft.status)) throw const CustomerValidationException('حالة العميل غير صحيحة');
+  }
+
+  Future<void> _validateAssignee(String? userId) async {
+    if (userId == null) return;
+    final rows = await database.query('app_users', columns: ['role'], where: 'id = ? AND is_active = 1', whereArgs: [userId], limit: 1);
+    if (rows.isEmpty || !{'employee', 'debt_collector'}.contains(rows.single['role'])) {
+      throw const CustomerValidationException('المسؤول المحدد غير موجود أو ليس موظفاً نشطاً');
+    }
   }
 
   String _newId() => List<int>.generate(

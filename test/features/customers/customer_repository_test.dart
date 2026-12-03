@@ -59,8 +59,12 @@ void main() {
     );
     expect(updated.address, 'صنعاء');
     expect(updated.currentBalance, '0');
+    final customerAudit = await db.query('audit_events', where: 'entity_type = ? AND entity_id = ?', whereArgs: ['customer', created.id]);
+    expect(customerAudit.map((e) => e['action']).toSet(), containsAll(['customer.create', 'customer.update']));
 
     await repository.archive(created.id);
+    final archiveAudit = await db.query('audit_events', where: 'entity_type = ? AND entity_id = ? AND action = ?', whereArgs: ['customer', created.id, 'customer.archive']);
+    expect(archiveAudit, hasLength(1));
     expect(await repository.search('أحمد'), isEmpty);
     expect(await repository.search('أحمد', includeArchived: true), hasLength(1));
     await provider.close();

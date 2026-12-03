@@ -9,6 +9,10 @@ class CustomerRecord {
     this.address,
     this.category,
     this.notes,
+    this.region,
+    this.assignedUserId,
+    this.status = 'active',
+    this.importSource,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -19,6 +23,10 @@ class CustomerRecord {
   final String? address;
   final String? category;
   final String? notes;
+  final String? region;
+  final String? assignedUserId;
+  final String status;
+  final String? importSource;
   final String currentBalance;
   final bool isArchived;
   final String createdAt;
@@ -32,6 +40,10 @@ class CustomerRecord {
       address: row['address'] as String?,
       category: row['category'] as String?,
       notes: row['notes'] as String?,
+      region: row['region'] as String?,
+      assignedUserId: row['assigned_user_id'] as String?,
+      status: row['status'] as String? ?? 'active',
+      importSource: row['import_source'] as String?,
       currentBalance: row['current_balance']! as String,
       isArchived: row['is_archived'] == 1,
       createdAt: row['created_at']! as String,
@@ -48,6 +60,10 @@ class CustomerDraft {
     this.address,
     this.category,
     this.notes,
+    this.region,
+    this.assignedUserId,
+    this.status = 'active',
+    this.importSource,
   });
 
   final String name;
@@ -55,4 +71,8 @@ class CustomerDraft {
   final String? address;
   final String? category;
   final String? notes;
+  final String? region;
+  final String? assignedUserId;
+  final String status;
+  final String? importSource;
 }
