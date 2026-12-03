@@ -49,10 +49,10 @@ Future<List<int>> buildSyntheticImageOnlyPdf() async {
     ...ascii.encode(
       '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 '
       '/ColorSpace /DeviceRGB /BitsPerComponent 8 '
-      '/Filter /FlateDecode /Length ${imageBytes.length} >>\\nstream\\n',
+      '/Filter /FlateDecode /Length ${imageBytes.length} >>\nstream\n',
     ),
     ...imageBytes,
-    ...ascii.encode('\\nendstream'),
+    ...ascii.encode('\nendstream'),
   ];
   final contentStream = 'q 100 0 0 100 50 600 cm /Im1 Do Q';
   final contentBytes = ascii.encode(contentStream);
@@ -64,7 +64,7 @@ Future<List<int>> buildSyntheticImageOnlyPdf() async {
       '/Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>',
     ),
     imageStream,
-    ascii.encode('<< /Length ${contentBytes.length} >>\\nstream\\n$contentStream\\nendstream'),
+    ascii.encode('<< /Length ${contentBytes.length} >>\nstream\n$contentStream\nendstream'),
   ];
 
   final output = BytesBuilder();
@@ -73,22 +73,22 @@ Future<List<int>> buildSyntheticImageOnlyPdf() async {
     output.add(bytes);
     outputLength += bytes.length;
   }
-  append(ascii.encode('%PDF-1.4\\n'));
+  append(ascii.encode('%PDF-1.4\n'));
   final offsets = <int>[0];
   for (var i = 0; i < objects.length; i++) {
     offsets.add(outputLength);
-    append(ascii.encode('${i + 1} 0 obj\\n'));
+    append(ascii.encode('${i + 1} 0 obj\n'));
     append(objects[i]);
-    append(ascii.encode('\\nendobj\\n'));
+    append(ascii.encode('\nendobj\n'));
   }
   final xrefOffset = outputLength;
-  final xref = StringBuffer('xref\\n0 ${objects.length + 1}\\n');
-  xref.write('0000000000 65535 f \\n');
+  final xref = StringBuffer('xref\n0 ${objects.length + 1}\n');
+  xref.write('0000000000 65535 f \n');
   for (final offset in offsets.skip(1)) {
-    xref.write('${offset.toString().padLeft(10, '0')} 00000 n \\n');
+    xref.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
   }
-  xref.write('trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\n');
-  xref.write('startxref\\n$xrefOffset\\n%%EOF');
+  xref.write('trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n');
+  xref.write('startxref\n$xrefOffset\n%%EOF');
   append(ascii.encode(xref.toString()));
   return output.takeBytes();
 }
