@@ -15,6 +15,7 @@ class PdfImportPage extends StatefulWidget {
   @override
   State<PdfImportPage> createState() => _PdfImportPageState();
 }
+
 class _PdfImportPageState extends State<PdfImportPage> {
   late final PdfImportService _service;
   PdfImportKind _kind = PdfImportKind.customers;
@@ -22,21 +23,32 @@ class _PdfImportPageState extends State<PdfImportPage> {
   String? _fileName;
   String? _message;
   bool _working = false;
+
   @override
   void initState() {
     super.initState();
-    _service = PdfImportService(AuthorizationService(widget.database, widget.authService));
+    _service = PdfImportService(
+      AuthorizationService(widget.database, widget.authService),
+    );
   }
 
   Future<void> _pick() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: UniversalFileExtractor.supportedExtensions.toList());
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: UniversalFileExtractor.supportedExtensions.toList(),
+    );
     if (result == null || result.files.isEmpty || !mounted) return;
     final path = result.files.single.path;
     if (path == null) {
       setState(() => _message = 'تعذر الوصول إلى مسار الملف المحدد');
       return;
     }
-    setState(() { _working = true; _preview = null; _message = null; _fileName = result.files.single.name; });
+    setState(() {
+      _working = true;
+      _preview = null;
+      _message = null;
+      _fileName = result.files.single.name;
+    });
     try {
       final preview = await _service.prepare(File(path), _kind);
       if (mounted) setState(() { _preview = preview; _working = false; });
@@ -45,22 +57,62 @@ class _PdfImportPageState extends State<PdfImportPage> {
     }
   }
 
+  void _replaceRow(int index, PdfImportRow row) {
+    final preview = _preview;
+    if (preview == null) return;
+    final rows = [...preview.rows];
+    rows[index] = row;
+    setState(() => _preview = PdfImportPreview(
+      kind: preview.kind,
+      rows: rows,
+      ignoredLines: preview.ignoredLines,
+      pageCount: preview.pageCount,
+      processedPageCount: preview.processedPageCount,
+      ocrRequiredPages: preview.ocrRequiredPages,
+      diagnostics: preview.diagnostics,
+    ));
+  }
+
   void _toggle(int index, bool selected) {
-    final p = _preview;
-    if (p == null) return;
-    final rows = [...p.rows];
-    rows[index] = rows[index].copyWith(selected: selected && !rows[index].isDuplicate);
-    setState(() => _preview = PdfImportPreview(kind: p.kind, rows: rows, ignoredLines: p.ignoredLines, pageCount: p.pageCount));
+    final row = _preview!.rows[index];
+    _replaceRow(index, row.copyWith(selected: selected && !row.isDuplicate));
+  }
+
+  void _edit(int rowIndex, int fieldIndex, String value) {
+    final row = _preview!.rows[rowIndex];
+    final values = [...row.values];
+    values[fieldIndex] = value;
+    _replaceRow(rowIndex, row.copyWith(values: values));
+  }
+
+  void _toggleAll(bool selected) {
+    final preview = _preview;
+    if (preview == null) return;
+    final rows = preview.rows.map((row) => row.copyWith(
+      selected: selected && !row.isDuplicate && row.confidence >= .82,
+    )).toList();
+    setState(() => _preview = PdfImportPreview(
+      kind: preview.kind,
+      rows: rows,
+      ignoredLines: preview.ignoredLines,
+      pageCount: preview.pageCount,
+      processedPageCount: preview.processedPageCount,
+      ocrRequiredPages: preview.ocrRequiredPages,
+      diagnostics: preview.diagnostics,
+    ));
   }
 
   Future<void> _commit() async {
-    final p = _preview;
-    if (p == null || p.selectedCount == 0) return;
+    final preview = _preview;
+    if (preview == null || preview.selectedCount == 0) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('اعتماد الاستيراد'),
-        content: Text('سيتم حفظ ${p.selectedCount} سجلًا محددًا. لن يتم دمج السجلات المكررة أو استبدال بيانات موجودة.'),
+        content: Text(
+          'سيتم حفظ ${preview.selectedCount} سجلًا محددًا. '
+          'المكرر لن يدمج تلقائياً، والصفحات التي تحتاج OCR لن تُحتسب كسجلات مستوردة.',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('مراجعة')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('اعتماد')),
@@ -70,14 +122,14 @@ class _PdfImportPageState extends State<PdfImportPage> {
     if (confirmed != true) return;
     setState(() { _working = true; _message = null; });
     try {
-      final result = await _service.commit(p);
-      if (mounted) {
-        setState(() {
-          _message = 'تم الاستيراد: ${result.imported} • مكرر تم تجاوزه: ${result.duplicatesSkipped} • تعذر حفظه: ${result.failed}';
-          _preview = null;
-          _working = false;
-        });
-      }
+      final result = await _service.commit(preview);
+      if (mounted) setState(() {
+        _message = 'تم حفظ العملاء: ${result.imported} • الأرصدة المحفوظة: ${result.balancesImported} • '
+            'تعذر حفظ العميل: ${result.failed} • تعذر حفظ الرصيد: ${result.balanceFailures} • '
+            'المكرر المتجاوز: ${result.duplicatesSkipped}';
+        _preview = null;
+        _working = false;
+      });
     } catch (e) {
       if (mounted) setState(() { _message = 'فشل الاستيراد: $e'; _working = false; });
     }
@@ -89,7 +141,14 @@ class _PdfImportPageState extends State<PdfImportPage> {
     child: Scaffold(
       appBar: AppBar(title: const Text('استيراد البيانات والملفات')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Card(child: Padding(padding: EdgeInsets.all(14), child: Text('يدعم PDF النصي وWord وExcel وPowerPoint وCSV وTSV وTXT وJSON وJSONL وXML وHTML وMarkdown. ملفات PDF المصورة وملفات DOC/XLS/PPT القديمة تحتاج OCR أو تحويلًا قبل الاستيراد.'))),
+        const Card(child: Padding(
+          padding: EdgeInsets.all(14),
+          child: Text(
+            'محرك PDF يقرأ النص وإحداثيات مقاطع النص لإعادة بناء الصفوف والأعمدة. '
+            'يتم اكتشاف ترتيب العناوين في كل صفحة على حدة. الملفات المصورة التي لا تحتوي نصاً '
+            'تظهر كصفحات تحتاج OCR ولا يتم اعتبارها فارغة أو مستوردة.',
+          ),
+        )),
         const SizedBox(height: 12),
         SegmentedButton<PdfImportKind>(
           segments: const [
@@ -97,36 +156,136 @@ class _PdfImportPageState extends State<PdfImportPage> {
             ButtonSegment(value: PdfImportKind.inventory, label: Text('الأصناف')),
           ],
           selected: {_kind},
-          onSelectionChanged: (v) => setState(() { _kind = v.first; _preview = null; _fileName = null; _message = null; }),
+          onSelectionChanged: (value) => setState(() {
+            _kind = value.first;
+            _preview = null;
+            _fileName = null;
+            _message = null;
+          }),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: _working ? null : _pick, icon: const Icon(Icons.file_open), label: const Text('اختيار أي ملف مدعوم')),
-        if (_fileName != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('الملف: $_fileName')),
-        if (_working) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
-        if (_message != null) Card(child: Padding(padding: const EdgeInsets.all(14), child: Text(_message!))),
+        FilledButton.icon(
+          onPressed: _working ? null : _pick,
+          icon: const Icon(Icons.file_open),
+          label: const Text('اختيار ملف للاستيراد'),
+        ),
+        if (_fileName != null) Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('الملف: $_fileName'),
+        ),
+        if (_working) const Padding(
+          padding: EdgeInsets.all(20),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        if (_message != null) Card(
+          child: Padding(padding: const EdgeInsets.all(14), child: Text(_message!)),
+        ),
         if (_preview != null) ...[
-          const SizedBox(height: 14),
-          Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('معاينة الاستيراد', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 6),
-            Text('الصفحات: ${_preview!.pageCount} • سجلات مقروءة: ${_preview!.rows.length} • أسطر متجاهلة: ${_preview!.ignoredLines}'),
-            Text('المحدد للحفظ: ${_preview!.selectedCount}'),
-          ]))),
-          ...List.generate(_preview!.rows.length, (i) {
-            final row = _preview!.rows[i];
-            final title = row.values.first;
-            return Card(child: CheckboxListTile(
-              value: row.selected,
-              onChanged: row.isDuplicate ? null : (v) => _toggle(i, v ?? false),
-              title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(row.isDuplicate ? row.duplicateReason! : row.values.skip(1).where((v) => v.isNotEmpty).join(' • ')),
-              secondary: row.isDuplicate ? const Icon(Icons.copy_all_outlined) : null,
-            ));
-          }),
+          const SizedBox(height: 12),
+          _summaryCard(_preview!),
+          if (_preview!.ocrRequiredPages.isNotEmpty) Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'تحتاج هذه الصفحات إلى OCR عربي أو مراجعة صورة الصفحة: '
+                '${_preview!.ocrRequiredPages.join('، ')}. '
+                'لم يتم احتسابها كبيانات مستوردة.',
+              ),
+            ),
+          ),
+          if (_preview!.diagnostics.isNotEmpty) ExpansionTile(
+            title: const Text('تفاصيل الصفحات والملاحظات'),
+            children: _preview!.diagnostics.map((line) => ListTile(
+              dense: true,
+              title: Text(line),
+            )).toList(),
+          ),
+          Row(children: [
+            TextButton(onPressed: () => _toggleAll(true), child: const Text('تحديد السجلات عالية الثقة')),
+            TextButton(onPressed: () => _toggleAll(false), child: const Text('إلغاء التحديد')),
+          ]),
+          ...List.generate(_preview!.rows.length, (index) => _recordCard(index, _preview!.rows[index])),
           const SizedBox(height: 8),
-          FilledButton.icon(onPressed: _working || _preview!.selectedCount == 0 ? null : _commit, icon: const Icon(Icons.check), label: const Text('اعتماد السجلات المحددة')),
+          FilledButton.icon(
+            onPressed: _working || _preview!.selectedCount == 0 ? null : _commit,
+            icon: const Icon(Icons.check),
+            label: Text('اعتماد ${_preview!.selectedCount} سجل وحفظه'),
+          ),
         ],
       ]),
     ),
   );
+
+  Widget _summaryCard(PdfImportPreview preview) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('معاينة الاستيراد', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          _metric('الصفحات', '${preview.pageCount}'),
+          _metric('تمت معالجتها', '${preview.processedPageCount}'),
+          _metric('السجلات', '${preview.rows.length}'),
+          _metric('المكرر', '${preview.duplicateCount}'),
+          _metric('للمراجعة', '${preview.reviewCount}'),
+          _metric('أسطر متجاهلة', '${preview.ignoredLines}'),
+          _metric('محدد للحفظ', '${preview.selectedCount}'),
+        ]),
+        const SizedBox(height: 8),
+        const Text('راجع الاسم والهاتف والعنوان والرصيد قبل الاعتماد. السالب يعني مبلغاً مستحقاً على العميل.'),
+      ]),
+    ),
+  );
+
+  Widget _metric(String label, String value) => Chip(
+    label: Text('$label: $value'),
+    visualDensity: VisualDensity.compact,
+  );
+
+  Widget _recordCard(int index, PdfImportRow row) {
+    final labels = _preview!.kind == PdfImportKind.customers
+        ? const ['اسم العميل', 'الهاتف', 'العنوان', 'الرصيد (السالب = عليه)', 'العملة']
+        : const ['اسم الصنف', 'الكود', 'المقاس', 'الكمية', 'الوحدة', 'حد التنبيه', 'الفئة'];
+    final color = row.isDuplicate
+        ? Theme.of(context).colorScheme.errorContainer
+        : row.confidence >= .82
+            ? Theme.of(context).colorScheme.surfaceContainerHighest
+            : Theme.of(context).colorScheme.tertiaryContainer;
+    return Card(
+      color: color,
+      child: ExpansionTile(
+        leading: row.isDuplicate
+            ? const Icon(Icons.content_copy)
+            : Icon(row.confidence >= .82 ? Icons.verified_outlined : Icons.rate_review_outlined),
+        title: Text(row.values.first.isEmpty ? 'سجل بلا اسم' : row.values.first),
+        subtitle: Text(
+          'صفحة ${row.pageNumber} • ثقة ${(row.confidence * 100).round()}%'
+          '${row.isDuplicate ? ' • ${row.duplicateReason}' : ''}',
+        ),
+        children: [
+          CheckboxListTile(
+            value: row.selected,
+            onChanged: row.isDuplicate ? null : (value) => _toggle(index, value ?? false),
+            title: const Text('تحديد هذا السجل للحفظ'),
+          ),
+          if (row.warnings.isNotEmpty) Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(row.warnings.join('\n')),
+          ),
+          ...List.generate(row.values.length, (field) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+            child: TextFormField(
+              key: ValueKey('pdf-row-$index-field-$field-${row.values[field]}'),
+              initialValue: row.values[field],
+              decoration: InputDecoration(labelText: field < labels.length ? labels[field] : 'حقل ${field + 1}'),
+              textDirection: TextDirection.rtl,
+              onChanged: (value) => _edit(index, field, value),
+            ),
+          )),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
 }
