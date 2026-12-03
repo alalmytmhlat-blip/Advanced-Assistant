@@ -296,7 +296,7 @@ class PdfImportService {
       }
     } else {
       final repository = InventoryRepository(authorization.database, authorization);
-      for (final row in preview.rows.where((r) => r.selected && !r.isDuplicate)) {
+      for (final row in preview.rows.where((r) => r.selected)) {
         try {
           await repository.create(
             name: row.values[0],
