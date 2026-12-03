@@ -12,6 +12,7 @@ void main() {
     test('normalizes Arabic and Persian digits without dropping minus sign', () {
       expect(ArabicTextNormalizer.digits('١٢٣٤٥٦٧٨٩٠'), '1234567890');
       expect(ArabicTextNormalizer.digits('۱۲۳'), '123');
+      expect(ArabicTextNormalizer.normalize('ﻣﺤﻤﺪ'), 'محمد');
       expect(ArabicTextNormalizer.parseBalance('-١٢٥٬٠٠٠'), -125000);
     });
 
