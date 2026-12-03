@@ -116,6 +116,14 @@ class ArabicTextNormalizer {
     return String.fromCharCodes(normalized.runes.toList().reversed);
   }
 
+  static String normalizeCurrency(String input) {
+    final value = input.trim().replaceAll(RegExp(r'\\s+'), '').toUpperCase();
+    const codes = {'YER', 'SAR', 'USD', 'EUR', 'AED', 'OMR', 'KWD', 'BHD', 'QAR', 'EGP', 'JOD', 'GBP', 'TRY', 'INR', 'PKR', 'CNY', 'JPY', 'CHF', 'CAD', 'AUD'};
+    if (codes.contains(value)) return value;
+    final reversed = String.fromCharCodes(value.runes.toList().reversed);
+    return codes.contains(reversed) ? reversed : value;
+  }
+
   static String compactName(String input) => normalize(input)
       .replaceAll(RegExp(r'[^\u0600-\u06ffa-z0-9]'), '');
 
@@ -481,9 +489,7 @@ class PdfSmartImportEngine {
 
     var currency = '';
     if (currencyIndex >= 0 && currencyIndex < cells.length) {
-      currency = reverseArabicWords
-          ? ArabicTextNormalizer.restoreReversedArabicWords(cells[currencyIndex])
-          : cells[currencyIndex];
+      currency = ArabicTextNormalizer.normalizeCurrency(cells[currencyIndex]);
     } else {
       currency = cells.firstWhere(
         (cell) => ArabicTextNormalizer.normalize(
