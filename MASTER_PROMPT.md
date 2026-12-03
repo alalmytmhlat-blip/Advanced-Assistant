@@ -332,6 +332,7 @@ https://github.com/alalmytmhlat-blip/Advanced-Assistant.git
 - العنوان.
 - المنطقة.
 - الرصيد الحالي.
+- العملة (حقل مستقل محفوظ لكل عميل، مثل YER وSAR وUSD).
 - نوع الرصيد.
 - تاريخ الإضافة.
 - آخر تواصل.
