@@ -5,12 +5,14 @@ import 'package:archive/archive.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 import '../../../core/pdf/pdf_runtime.dart';
+import 'pdf_smart_import_engine.dart';
 
 class ExtractedDocument {
-  const ExtractedDocument(this.text, this.format, this.pageCount);
+  const ExtractedDocument(this.text, this.format, this.pageCount, {this.pdfPages = const []});
   final String text;
   final String format;
   final int pageCount;
+  final List<PdfPageSnapshot> pdfPages;
 }
 
 class UniversalFileExtractor {
@@ -40,11 +42,31 @@ class UniversalFileExtractor {
     final doc = await PdfDocument.openFile(file.path);
     try {
       final parts = <String>[];
-      for (final page in doc.pages) {
+      final snapshots = <PdfPageSnapshot>[];
+      for (var pageIndex = 0; pageIndex < doc.pages.length; pageIndex++) {
+        final page = doc.pages[pageIndex];
         final result = await page.loadText();
-        if (result != null && result.fullText.trim().isNotEmpty) parts.add(result.fullText);
+        final pageText = result?.fullText ?? '';
+        if (pageText.trim().isNotEmpty) parts.add(pageText);
+        final spans = result?.fragments.map((fragment) => PdfTextSpan(
+          text: fragment.text,
+          left: fragment.bounds.left,
+          top: fragment.bounds.top,
+          right: fragment.bounds.right,
+          bottom: fragment.bounds.bottom,
+        )).where((span) => span.text.trim().isNotEmpty).toList() ?? <PdfTextSpan>[];
+        snapshots.add(PdfPageSnapshot(
+          pageNumber: pageIndex + 1,
+          text: pageText,
+          spans: spans,
+        ));
       }
-      return ExtractedDocument(parts.join('\n'), 'PDF', doc.pages.length);
+      return ExtractedDocument(
+        parts.join('\n'),
+        'PDF',
+        doc.pages.length,
+        pdfPages: snapshots,
+      );
     } finally {
       await doc.dispose();
     }
