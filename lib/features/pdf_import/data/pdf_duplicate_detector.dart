@@ -7,13 +7,14 @@ class PdfDuplicateAssessment {
     required this.reason,
     required this.similarity,
   });
+
   final bool isExactDuplicate;
   final bool isPossibleDuplicate;
   final String? reason;
   final double similarity;
 }
 
-/// Conservative duplicate detection. It never merges or edits a customer.
+/// Indexed, conservative duplicate detection. It never merges or edits a customer.
 class PdfDuplicateDetector {
   const PdfDuplicateDetector({this.possibleMatchThreshold = .88});
 
@@ -23,40 +24,70 @@ class PdfDuplicateDetector {
     required List<PdfImportRecord> incoming,
     required Iterable<({String name, String? phone})> existing,
   }) {
-    final index = existing.toList(growable: false);
-    final accepted = <({String name, String? phone})>[];
+    final entries = <_DuplicateEntry>[];
+    final byName = <String, int>{};
+    final byPhone = <String, int>{};
+    final byBigram = <String, Set<int>>{};
+
+    void addEntry(String name, String? phone) {
+      final nameKey = ArabicTextNormalizer.compactName(name);
+      final phoneKey = _phone(phone);
+      final index = entries.length;
+      entries.add(_DuplicateEntry(nameKey, phoneKey));
+      if (nameKey.isNotEmpty) {
+        byName.putIfAbsent(nameKey, () => index);
+        for (final gram in _bigrams(nameKey)) {
+          byBigram.putIfAbsent(gram, () => <int>{}).add(index);
+        }
+      }
+      if (phoneKey.isNotEmpty) byPhone.putIfAbsent(phoneKey, () => index);
+    }
+
+    for (final customer in existing) {
+      addEntry(customer.name, customer.phone);
+    }
+
     final output = <PdfDuplicateAssessment>[];
-
     for (final record in incoming) {
-      final candidate = (name: record.name, phone: record.phone);
-      var exact = false;
+      final nameKey = ArabicTextNormalizer.compactName(record.name);
+      final phoneKey = _phone(record.phone);
+      final exactIndex = (phoneKey.isNotEmpty ? byPhone[phoneKey] : null) ??
+          (nameKey.isNotEmpty ? byName[nameKey] : null);
+
+      var exact = exactIndex != null;
       var possible = false;
-      var best = 0.0;
+      var best = exact && exactIndex < entries.length
+          ? _similarity(nameKey, entries[exactIndex].name)
+          : 0.0;
       String? reason;
-
-      for (final previous in [...index, ...accepted]) {
-        final leftPhone = _phone(candidate.phone);
-        final rightPhone = _phone(previous.phone);
-        final samePhone = leftPhone.isNotEmpty && rightPhone.isNotEmpty &&
-            leftPhone == rightPhone;
-        final leftName = ArabicTextNormalizer.compactName(candidate.name);
-        final rightName = ArabicTextNormalizer.compactName(previous.name);
-        final similarity = _similarity(leftName, rightName);
-        if (similarity > best) best = similarity;
-
-        if (samePhone) {
-          exact = true;
-          reason = 'رقم الهاتف مطابق لسجل موجود';
-          break;
+      if (exact) {
+        final matched = entries[exactIndex!];
+        reason = phoneKey.isNotEmpty && phoneKey == matched.phone
+            ? 'رقم الهاتف مطابق لسجل موجود'
+            : 'اسم العميل مطابق بعد تطبيع الحروف والمسافات';
+      } else if (nameKey.isNotEmpty) {
+        final candidateIndexes = <int>{};
+        for (final gram in _bigrams(nameKey)) {
+          candidateIndexes.addAll(byBigram[gram] ?? const <int>{});
         }
-        if (leftName.isNotEmpty && leftName == rightName) {
-          exact = true;
-          reason = 'اسم العميل مطابق بعد تطبيع الحروف والمسافات';
-          break;
+        for (final index in candidateIndexes) {
+          final candidateName = entries[index].name;
+          final maxLength = nameKey.length > candidateName.length
+              ? nameKey.length
+              : candidateName.length;
+          final allowedDistance =
+              (maxLength * (1 - possibleMatchThreshold)).floor();
+          if ((nameKey.length - candidateName.length).abs() >
+              allowedDistance) {
+            continue;
+          }
+          final similarity = _similarity(nameKey, candidateName);
+          if (similarity > best) best = similarity;
         }
-        if (similarity >= possibleMatchThreshold) {
-          possible = true;
-          reason = 'اسم قريب من سجل آخر بنسبة ${(similarity * 100).round()}%؛ يحتاج مراجعة بشرية';
+        possible = best >= possibleMatchThreshold;
+        if (possible) {
+          reason =
+              'اسم قريب من سجل آخر بنسبة ${(best * 100).round()}%؛ يحتاج مراجعة بشرية';
         }
       }
 
@@ -66,15 +97,21 @@ class PdfDuplicateDetector {
         reason: reason,
         similarity: best,
       ));
-      // Keep all incoming rows in the index so repeated customers across pages
-      // are compared, but never silently collapse them.
-      accepted.add(candidate);
+      addEntry(record.name, record.phone);
     }
     return output;
   }
 
   String _phone(String? value) => ArabicTextNormalizer.digits(value ?? '')
       .replaceAll(RegExp(r'\D'), '');
+
+  Set<String> _bigrams(String value) {
+    if (value.length < 2) return value.isEmpty ? <String>{} : {value};
+    return {
+      for (var i = 0; i < value.length - 1; i++)
+        value.substring(i, i + 2),
+    };
+  }
 
   double _similarity(String a, String b) {
     if (a.isEmpty || b.isEmpty) return 0;
@@ -86,15 +123,22 @@ class PdfDuplicateDetector {
       for (var j = 1; j <= b.length; j++) {
         final above = previous[j];
         final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
-        previous[j] = [
-          previous[j] + 1,
-          previous[j - 1] + 1,
-          diagonal + cost,
-        ].reduce((x, y) => x < y ? x : y);
+        final deletion = previous[j] + 1;
+        final insertion = previous[j - 1] + 1;
+        final substitution = diagonal + cost;
+        previous[j] = deletion < insertion
+            ? (deletion < substitution ? deletion : substitution)
+            : (insertion < substitution ? insertion : substitution);
         diagonal = above;
       }
     }
     final distance = previous[b.length];
     return 1 - distance / (a.length > b.length ? a.length : b.length);
   }
+}
+
+class _DuplicateEntry {
+  const _DuplicateEntry(this.name, this.phone);
+  final String name;
+  final String phone;
 }
