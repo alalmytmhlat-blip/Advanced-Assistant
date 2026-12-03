@@ -1,6 +1,8 @@
 // ignore_for_file: curly_braces_in_flow_control_structures
 import 'dart:math' as math;
 
+import 'package:unorm_dart/unorm_dart.dart' as unorm;
+
 class PdfTextSpan {
   const PdfTextSpan({required this.text, required this.left, required this.top, required this.right, required this.bottom});
   final String text;
@@ -72,7 +74,7 @@ class ArabicTextNormalizer {
     return output;
   }
 
-  static String normalize(String input) => digits(input)
+  static String normalize(String input) => digits(unorm.nfkc(input))
       .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
       .replaceAll('ـ', '')
       .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]'), '')
