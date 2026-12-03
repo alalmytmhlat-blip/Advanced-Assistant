@@ -294,6 +294,46 @@ List<PdfTextSpan> characterSpans(
     }
   });
 
+  test('imports the actual three-column name, signed balance and currency PDF', () async {
+    final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-three-column-plugin-');
+    final directory = await Directory.systemTemp.createTemp('pdfrx-three-column-fixture-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => pluginDirectory.path,
+    );
+    try {
+      final file = File('${directory.path}/three_column_customers.pdf');
+      await file.writeAsBytes(await buildSyntheticArabicPdf([
+        'الاسم | الرصيد | العملة',
+        'احمد علي | 500 | YER',
+        'محمد صالح | -250 | YER',
+        'سالم حسن | ١٬٢٥٠- | YER',
+      ]));
+      final extracted = await UniversalFileExtractor().extract(file);
+      expect(extracted.format, 'PDF');
+      expect(extracted.pageCount, 1);
+      final result = const PdfSmartImportEngine().parse(extracted.pdfPages);
+      expect(result.records, hasLength(3));
+      expect(result.records[0].name, 'احمد علي');
+      expect(result.records[0].balance, 500);
+      expect(result.records[0].currency, 'YER');
+      expect(result.records[1].name, 'محمد صالح');
+      expect(result.records[1].balance, -250);
+      expect(result.records[1].currency, 'YER');
+      expect(result.records[2].balance, -1250);
+      expect(result.records[2].currency, 'YER');
+    } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+      await directory.delete(recursive: true);
+      await pluginDirectory.delete(recursive: true);
+    }
+  });
+
   test('extracts net balances from actual Arabic PDF debit and credit columns', () async {
     final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-ledger-plugin-');
     final directory = await Directory.systemTemp.createTemp('pdfrx-ledger-fixture-');
