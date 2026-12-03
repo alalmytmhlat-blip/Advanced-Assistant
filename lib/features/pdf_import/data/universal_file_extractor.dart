@@ -1,7 +1,6 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, prefer_interpolation_to_compose_strings
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 import 'package:archive/archive.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
@@ -51,7 +50,9 @@ class UniversalFileExtractor {
         if (pageText.trim().isNotEmpty) parts.add(pageText);
         final spans = <PdfTextSpan>[];
         final codeUnits = result.fullText.codeUnits;
-        final rectCount = math.min(codeUnits.length, result.charRects.length);
+        final rectCount = codeUnits.length < result.charRects.length
+            ? codeUnits.length
+            : result.charRects.length;
         for (var i = 0; i < rectCount; i++) {
           final character = String.fromCharCode(codeUnits[i]);
           if (character == '\\n' || character == '\\r') continue;
