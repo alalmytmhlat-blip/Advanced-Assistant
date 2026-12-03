@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advanced_assistant/features/pdf_import/data/pdf_smart_import_engine.dart';
 import 'package:advanced_assistant/features/pdf_import/data/pdf_duplicate_detector.dart';
@@ -183,6 +184,13 @@ void main() {
   });
 
   test('creates and extracts an actual synthetic PDF file', () async {
+    final pluginDirectory = await Directory.systemTemp.createTemp('pdfrx-plugin-');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => pluginDirectory.path,
+    );
+
     final directory = await Directory.systemTemp.createTemp('smart-pdf-fixture-');
     try {
       final file = File('${directory.path}/synthetic_customers.pdf');
@@ -201,7 +209,13 @@ void main() {
       expect(parsed.records.first.name, 'Ali Ahmed');
       expect(parsed.records.first.balance, -125000);
     } finally {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
       await directory.delete(recursive: true);
+      await pluginDirectory.delete(recursive: true);
     }
   });
 }
