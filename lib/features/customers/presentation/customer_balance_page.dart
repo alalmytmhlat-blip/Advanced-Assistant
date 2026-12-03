@@ -240,7 +240,7 @@ class _CustomerBalancePageState extends State<CustomerBalancePage> {
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 16),
-                              const Text('الرصيد الحالي'),
+                              Text('الرصيد الحالي (${widget.customer.currency})'),
                               const SizedBox(height: 6),
                               Text(
                                 _balance ?? '—',
@@ -281,7 +281,7 @@ class _CustomerBalancePageState extends State<CustomerBalancePage> {
                                 child: Icon(Icons.history),
                               ),
                               title: Text(
-                                '${entry.previousBalance}  ←  ${entry.newBalance}',
+                                '${entry.previousBalance}  ←  ${entry.newBalance} ${widget.customer.currency}',
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
