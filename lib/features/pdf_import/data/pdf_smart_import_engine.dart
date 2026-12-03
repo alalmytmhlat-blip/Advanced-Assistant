@@ -212,23 +212,35 @@ class PdfSmartImportEngine {
         return _LayoutLine(group.single.text.split(delimiter).map((value) => value.trim()).where((value) => value.isNotEmpty).toList());
       }
       group.sort((a, b) => a.left.compareTo(b.left));
-      final cells = <String>[];
-      final buffer = StringBuffer();
-      double? previousRight;
-      final averageHeight = group.map((s) => s.height).fold<double>(0, (a, b) => a + b) / group.length;
+      final runs = <List<PdfTextSpan>>[];
+      final averageHeight =
+          group.map((s) => s.height).fold<double>(0, (a, b) => a + b) /
+          group.length;
       final gapThreshold = math.max(9.0, averageHeight * 1.35);
       for (final span in group) {
+        final previousRun = runs.isEmpty ? null : runs.last;
+        final previousRight = previousRun == null
+            ? null
+            : previousRun.map((item) => item.right).reduce(math.max);
         final gap = previousRight == null ? 0 : span.left - previousRight;
-        if (buffer.isNotEmpty && gap > gapThreshold) {
-          cells.add(buffer.toString().trim());
-          buffer.clear();
-        } else if (buffer.isNotEmpty && gap > 1.5) {
-          buffer.write(' ');
+        if (previousRun == null || gap > gapThreshold) {
+          runs.add([span]);
+        } else {
+          previousRun.add(span);
         }
-        buffer.write(span.text);
-        previousRight = span.right;
       }
-      if (buffer.isNotEmpty) cells.add(buffer.toString().trim());
+      final cells = <String>[];
+      for (final run in runs) {
+        final isArabic = run.any(
+          (span) => RegExp(r'[\\u0600-\\u06FF]').hasMatch(span.text),
+        );
+        run.sort(
+          isArabic
+              ? (a, b) => b.right.compareTo(a.right)
+              : (a, b) => a.left.compareTo(b.left),
+        );
+        cells.add(run.map((span) => span.text.trim()).where((text) => text.isNotEmpty).join(' '));
+      }
       return _LayoutLine(cells.where((e) => e.isNotEmpty).toList());
     }).where((line) => line.cells.isNotEmpty).toList();
   }
