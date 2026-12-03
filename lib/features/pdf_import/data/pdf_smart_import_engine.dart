@@ -183,7 +183,7 @@ class PdfSmartImportEngine {
         final b = _findHeader(cells, _balanceHeaders);
         final debit = _findHeader(cells, _debitHeaders);
         final credit = _findHeader(cells, _creditHeaders);
-        if (n >= 0 || b >= 0 || debit >= 0 || credit >= 0) {
+        if (n >= 0 && (b >= 0 || debit >= 0 || credit >= 0)) {
           header = cells;
           headerLineIndex = lineIndex;
           nameIndex = n;
