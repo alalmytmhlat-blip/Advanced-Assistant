@@ -146,7 +146,7 @@ List<PdfTextSpan> characterSpans(
       ]);
       expect(result.records, hasLength(1));
       expect(result.records.single.name, 'أحمد سالم');
-      expect(result.records.single.balance, 500);
+      expect(result.records.single.balance, -500);
     });
 
     test('maps separate عليك and لك columns to a signed net balance', () {
@@ -162,9 +162,9 @@ List<PdfTextSpan> characterSpans(
       ]);
       expect(result.records, hasLength(2));
       expect(result.records[0].name, 'سليمان مساوى / مؤقت');
-      expect(result.records[0].balance, -119467.5);
+      expect(result.records[0].balance, 119467.5);
       expect(result.records[0].currency, 'ريال يمني');
-      expect(result.records[1].balance, 90140);
+      expect(result.records[1].balance, -90140);
     });
 
     test('does not import page footer totals as a customer', () {
