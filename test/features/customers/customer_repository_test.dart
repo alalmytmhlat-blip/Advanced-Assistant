@@ -45,10 +45,11 @@ void main() {
     );
 
     final created = await repository.create(
-      const CustomerDraft(name: '  أحمد محمد  ', phone: ' 777 '),
+      const CustomerDraft(name: '  أحمد محمد  ', phone: ' 777 ', region: 'صنعاء'),
     );
     expect(created.name, 'أحمد محمد');
     expect(created.phone, '777');
+    expect(created.region, 'صنعاء');
     expect(created.currentBalance, '0');
 
     final found = await repository.search('أحمد');
