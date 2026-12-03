@@ -108,16 +108,16 @@ void main() {
 
     test('marks near names for human review without auto-merging', () {
       final records = [
-        const PdfImportRecord(name: 'محمد عبدالله', phone: '', balance: -5, pageNumber: 1, confidence: .9),
+        const PdfImportRecord(name: 'عبدالرحمن محمد', phone: '', balance: -5, pageNumber: 1, confidence: .9),
       ];
       final result = detector.assess(
         incoming: records,
-        existing: const [(name: 'محمد عبداللة', phone: '')],
+        existing: const [(name: 'عبدالرحمن محمذ', phone: '')],
       );
       expect(result.single.isExactDuplicate, isFalse);
       // Arabic letters can differ enough to remain a non-match; exact and fuzzy
       // detection are separately surfaced and no merge operation exists.
-      expect(result.single.isPossibleDuplicate, isA<bool>());
+      expect(result.single.isPossibleDuplicate, isTrue);
     });
 
     test('detects the same customer repeated on separate pages', () {
