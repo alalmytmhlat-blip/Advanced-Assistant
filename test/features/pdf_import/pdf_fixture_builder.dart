@@ -98,6 +98,16 @@ Future<List<int>> buildSyntheticArabicPdf(List<String> lines) async {
     '/Widths [$widths] /Resources << >> /ToUnicode 5 0 R >>',
   );
 
+  final glyphStreams = List.generate(orderedCodePoints.length, (i) {
+    final glyph = ascii.encode(i == codeFor[0x20]
+        ? '600 0 d0'
+        : '600 0 d0 0 0 600 700 re f');
+    return <int>[
+      ...ascii.encode('<< /Length ${glyph.length} >>\nstream\n'),
+      ...glyph,
+      ...ascii.encode('\nendstream'),
+    ];
+  });
   final objects = <List<int>>[
     ascii.encode('<< /Type /Catalog /Pages 2 0 R >>'),
     ascii.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
@@ -114,12 +124,9 @@ Future<List<int>> buildSyntheticArabicPdf(List<String> lines) async {
     [
       ...ascii.encode('<< /Length ${contentBytes.length} >>\nstream\n'),
       ...contentBytes,
-      ...ascii.encode('endstream'),
+      ...ascii.encode('\nendstream'),
     ],
-    for (var i = 0; i < orderedCodePoints.length; i++)
-      ascii.encode(i == codeFor[0x20]
-          ? '600 0 d0'
-          : '600 0 d0 0 0 600 700 re f'),
+    ...glyphStreams,
   ];
 
   final output = BytesBuilder();
