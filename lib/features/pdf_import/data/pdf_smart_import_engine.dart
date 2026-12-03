@@ -485,7 +485,11 @@ class PdfSmartImportEngine {
     }
     if (actualNameIndex < 0) return null;
     final rawName = cells[actualNameIndex].trim();
-    final name = reverseArabicWords || _isCellReversed(reversedCells, actualNameIndex)
+    // Prefer PDFium's Unicode text order for data cells. Geometry is used to
+    // detect columns, but an increasing X coordinate alone does not prove the
+    // Arabic string is reversed: PDFium may already have returned logical text.
+    // Reverse data only when the page header itself is demonstrably reversed.
+    final name = reverseArabicWords
         ? ArabicTextNormalizer.restoreReversedArabicWords(rawName)
         : rawName;
     if (name.length < 2 || _isNoise(name)) return null;
@@ -496,7 +500,7 @@ class PdfSmartImportEngine {
     }
     var address = '';
     if (addressIndex >= 0 && addressIndex < cells.length && addressIndex != actualNameIndex) {
-      address = reverseArabicWords || _isCellReversed(reversedCells, addressIndex)
+      address = reverseArabicWords
           ? ArabicTextNormalizer.restoreReversedArabicWords(cells[addressIndex])
           : cells[addressIndex];
     }
@@ -514,7 +518,7 @@ class PdfSmartImportEngine {
 
     var currency = '';
     if (currencyIndex >= 0 && currencyIndex < cells.length) {
-      currency = reverseArabicWords || _isCellReversed(reversedCells, currencyIndex)
+      currency = reverseArabicWords
           ? ArabicTextNormalizer.restoreReversedArabicWords(cells[currencyIndex])
           : cells[currencyIndex];
     } else {
